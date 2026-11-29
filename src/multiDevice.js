@@ -47,7 +47,7 @@ async function pairDeviceSlot(slot, phoneNumber) {
       throw new Error(`Device ${num} already ONLINE for ${currentNumber}. You cannot take over another person's bot. Logout that device first.`);
     }
     // If old number no online, allow to replace am - but log am
-    console.log(`[DEVICE ${num}] Slot reused: ${currentNumber} -> ${clean}`);
+    console.log(`[DEVICE ${num}] Slot reused for a different unregistered number.`);
   }
 
   slotMap[num] = clean;

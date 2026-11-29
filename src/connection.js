@@ -12,9 +12,12 @@ const fs = require('fs-extra');
 const path = require('path');
 const config = require('../config');
 const { handleMessage } = require('./handler');
+const { waitForPairingReady } = require('./pairingReadiness');
 
 const activeSockets = {};
-const sessionsDir = path.join(__dirname, '..', 'sessions');
+const sessionsDir = process.env.SESSION_DIR
+  ? path.resolve(process.env.SESSION_DIR)
+  : path.join(__dirname, '..', 'sessions');
 fs.ensureDirSync(sessionsDir);
 
 if (!global.db) global.db = { users: {}, groups: {}, settings: {}, warnings: {}, anti: {}, banned: [] };
@@ -61,29 +64,39 @@ function saveSessionSettings(clean, settings) {
 global.getSessionSettings = loadSessionSettings;
 global.saveSessionSettings = saveSessionSettings;
 
-const pairingLocks = {};
+const startRequests = new Map();
 
-function getLock(clean) {
-  if (!pairingLocks[clean]) pairingLocks[clean] = { inProgress: false, lastCode: null, lastTime: 0 };
-  return pairingLocks[clean];
+function startBot(number) {
+  const clean = String(number).replace(/[^0-9]/g, '');
+  if (clean.length < 7 || clean.length > 15) {
+    return Promise.resolve({ success: false, message: 'Use a valid phone number with country code.' });
+  }
+  if (startRequests.has(clean)) return startRequests.get(clean);
+
+  const request = startBotInternal(clean);
+  startRequests.set(clean, request);
+  const clearRequest = () => {
+    if (startRequests.get(clean) === request) startRequests.delete(clean);
+  };
+  request.then(clearRequest, clearRequest);
+  return request;
 }
 
-async function startBot(number) {
-  const clean = String(number).replace(/[^0-9]/g, '');
-  const lock = getLock(clean);
-
-  // FIX - RENDER REPLY FIX: Never return fake "Already Connected"
-  // If socket has no user, it never connected. Delete it and make fresh one.
-  if (activeSockets[clean]) {
-    const old = activeSockets[clean];
+async function startBotInternal(clean) {
+  const old = activeSockets[clean];
+  if (old) {
     if (old.user) {
       return { success: true, message: 'Already connected', code: null, alreadyConnected: true };
     }
+    if (old.pairingPromise) return old.pairingPromise;
+    if (old.registered) {
+      return { success: true, code: null, message: 'WhatsApp is finishing device registration. Wait for it to connect.' };
+    }
+    if (old.pairingCode && Date.now() - old.pairingCodeAt < 60000) {
+      return { success: true, code: old.pairingCode, message: 'Use the current pairing code; do not request another yet.' };
+    }
+    if (activeSockets[clean] === old) delete activeSockets[clean];
     try { old.end(); } catch {}
-    delete activeSockets[clean];
-    lock.lastCode = null;
-    lock.lastTime = 0;
-    lock.inProgress = false;
   }
 
   const sessionPath = path.join(sessionsDir, clean);
@@ -118,35 +131,44 @@ async function startBot(number) {
   sock.sessionOwner = clean;
   sock.sessionSettings = sessionSettings;
   sock.sessionNumber = clean;
+  sock.registered = state.creds.registered;
+  sock.pairingCodeAt = 0;
+  sock.pairingPromise = null;
 
-  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('creds.update', (...args) => {
+    if (activeSockets[clean] !== sock) return;
+    sock.registered = Boolean(state.creds.registered);
+    Promise.resolve(saveCreds(...args)).catch((error) => {
+      console.error('[AUTH] Failed to save session credentials:', error?.code || error?.name || 'Error');
+    });
+  });
 
   sock.ev.on('connection.update', async (u) => {
     const { connection, lastDisconnect } = u;
     if (connection === 'open') {
-      console.log(`✅ Knight XMD ONLINE: ${clean} | Owner: ${clean} | Prefix: ${sessionSettings.prefix}`);
+      console.log(`✅ Knight XMD ONLINE | Prefix: ${sessionSettings.prefix}`);
       sock.pairingCode = null;
-      lock.lastCode = null;
-      lock.inProgress = false;
+      sock.registered = true;
       try {
         await sock.updateProfileStatus(`Knight XMD | By ${config.creatorName} | Prefix ${sessionSettings.prefix} | Type ${sessionSettings.prefix}menu`).catch(() => {});
       } catch {}
     }
     if (connection === 'close') {
-      delete activeSockets[clean];
-      // FIX - Clear lock on close so next code is fresh, not dead code
-      lock.lastCode = null;
-      lock.lastTime = 0;
-      lock.inProgress = false;
+      const ownsSocket = activeSockets[clean] === sock;
+      if (ownsSocket) delete activeSockets[clean];
       sock.pairingCode = null;
       const code = lastDisconnect?.error?.output?.statusCode;
-      console.log(`[KNIGHT ${clean}] Closed:`, code);
-      if ([DisconnectReason.loggedOut, 401, 440, 405].includes(code)) {
+      console.log('[KNIGHT] WhatsApp connection closed:', code || 'unknown');
+      if (ownsSocket && [DisconnectReason.loggedOut, 401, 440, 405].includes(code)) {
         await fs.remove(sessionPath).catch(() => {});
-        console.log(`[KNIGHT ${clean}] Logged out - session cleared, get new code`);
-      } else if (code !== DisconnectReason.loggedOut) {
-        console.log(`Reconnecting ${clean} in 10s...`);
-        setTimeout(() => startBot(clean).catch(() => {}), 10000);
+        console.log('[KNIGHT] Invalid WhatsApp session cleared; request a fresh pairing code.');
+      } else if (ownsSocket && state.creds.registered && code !== DisconnectReason.loggedOut) {
+        console.log('[KNIGHT] Reconnecting the registered session in 10 seconds.');
+        setTimeout(() => {
+          if (!activeSockets[clean]) startBot(clean).catch(() => {});
+        }, 10000);
+      } else if (ownsSocket) {
+        console.log('[KNIGHT] Unregistered pairing session ended; request a fresh code.');
       }
     }
   });
@@ -182,32 +204,35 @@ async function startBot(number) {
   });
 
   if (!state.creds.registered) {
-    if (lock.lastCode && Date.now() - lock.lastTime < 25000) {
-      sock.pairingCode = lock.lastCode;
-      return { success: true, code: lock.lastCode, message: 'Use this same code, no refresh' };
-    }
-    if (lock.inProgress) {
-      return { success: false, message: 'Code already generating, wait 5 sec and refresh' };
-    }
-    lock.inProgress = true;
-    try {
-      await new Promise(r => setTimeout(r, 2000));
-      const code = await sock.requestPairingCode(clean);
-      sock.pairingCode = code;
-      lock.lastCode = code;
-      lock.lastTime = Date.now();
-      console.log(`[PAIR] ${clean} => ${code}`);
-      return { success: true, code, message: 'Enter this code in WhatsApp > Linked Devices > Link with code' };
-    } catch (e) {
-      console.log('Pair error', e.message);
-      delete activeSockets[clean];
-      return { success: false, message: 'Pair failed, try again: ' + e.message };
-    } finally {
-      lock.inProgress = false;
-    }
+    const pairingPromise = (async () => {
+      try {
+        await waitForPairingReady(sock);
+        if (activeSockets[clean] !== sock) throw new Error('WhatsApp connection closed; request a fresh code.');
+        const code = await sock.requestPairingCode(clean);
+        if (activeSockets[clean] !== sock) throw new Error('WhatsApp connection closed; request a fresh code.');
+        sock.pairingCode = String(code);
+        sock.pairingCodeAt = Date.now();
+        console.log('[PAIR] Pairing code issued.');
+        return { success: true, code: String(code), message: 'Enter this code promptly in WhatsApp → Linked devices → Link with phone number.' };
+      } catch (error) {
+        console.error('[PAIR] Pairing request failed:', error?.output?.statusCode || error?.code || error?.name || 'Error');
+        if (activeSockets[clean] === sock) {
+          delete activeSockets[clean];
+          try { sock.end(); } catch {}
+        }
+        return { success: false, message: error.message || 'Pairing failed. Please request a fresh code.' };
+      }
+    })();
+    sock.pairingPromise = pairingPromise;
+    pairingPromise.then(() => {
+      if (sock.pairingPromise === pairingPromise) sock.pairingPromise = null;
+    }, () => {
+      if (sock.pairingPromise === pairingPromise) sock.pairingPromise = null;
+    });
+    return pairingPromise;
   }
 
   return { success: true, message: 'Bot connected / waiting', code: null };
 }
 
-module.exports = { startBot, activeSockets, loadSessionSettings, saveSessionSettings };
+module.exports = { startBot, activeSockets, sessionsDir, loadSessionSettings, saveSessionSettings };

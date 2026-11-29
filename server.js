@@ -3,7 +3,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs-extra');
 const config = require('./config');
-const { startBot, activeSockets } = require('./src/connection');
+const { startBot, activeSockets, sessionsDir } = require('./src/connection');
 const devicesApi = require('./src/devicesApi'); // <-- 20 DEVICES - NEW
 const { requirePairingAccess } = require('./src/pairingAuth');
 
@@ -14,7 +14,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api', devicesApi); // <-- 20 DEVICES API - NEW - GET /api/devices , POST /api/pair/:slot
 
 // ========== PAIRING - FIXED - NO BLOCKING ==========
-app.post('/api/pair', requirePairingAccess, async (req, res) => {
+app.post('/api/pair', async (req, res) => {
   try {
     const number = String(req.body?.number || '');
     if (!number) return res.json({ success: false, message: 'Number required. Example: 2348071569915' });
@@ -80,7 +80,7 @@ app.post('/api/logout', requirePairingAccess, async (req, res) => {
       try { sock.end(); } catch {}
       delete activeSockets[clean];
     }
-    await fs.remove(path.join(__dirname, 'sessions', clean)).catch(() => {});
+    await fs.remove(path.join(sessionsDir, clean)).catch(() => {});
     res.json({ success: true, message: 'Logged out, session cleared. Get new code now.' });
   } catch (e) { res.json({ success: false, message: e.message }); }
 });
@@ -102,7 +102,6 @@ app.get('/', (req, res) => {
 // ========== FIX: AUTO-START SAVED BOTS ON PANEL RESTART - PANEL + DIRECT + 20 USERS ==========
 async function autoRestoreBots() {
   try {
-    const sessionsDir = path.join(__dirname, 'sessions');
     if (!await fs.pathExists(sessionsDir)) return;
     const folders = await fs.readdir(sessionsDir);
     for (const folder of folders) {
@@ -110,11 +109,11 @@ async function autoRestoreBots() {
       if (!clean) continue;
       const credsPath = path.join(sessionsDir, folder, 'creds.json');
       if (!await fs.pathExists(credsPath)) continue;
-      console.log(`[RESTORE] Auto-starting saved bot: ${clean}`);
+      console.log('[RESTORE] Auto-starting a saved WhatsApp session.');
       try {
         await startBot(clean);
       } catch (e) {
-        console.log(`[RESTORE] Failed ${clean}:`, e.message);
+        console.log('[RESTORE] Failed to start a saved WhatsApp session:', e.message);
       }
       await new Promise(r => setTimeout(r, 1000));
     }

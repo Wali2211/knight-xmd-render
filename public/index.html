@@ -50,12 +50,9 @@
           <div class="stat"><b id="statPrefix">.</b><span>Prefix</span></div>
         </div>
         <form id="pairForm">
-          <label for="accessKey">Pairing access key</label>
-          <div class="number-wrap"><span class="dial">Private</span><input id="accessKey" name="accessKey" type="password" placeholder="Get this from the Render service environment" autocomplete="current-password" required></div>
-          <p class="hint">Keep this key private. It protects pairing and logout actions.</p>
           <label for="num">WhatsApp number</label>
           <div class="number-wrap"><span class="dial">+ Country code</span><input id="num" name="number" placeholder="2349132887447" inputmode="numeric" autocomplete="tel" maxlength="18" required></div>
-          <p class="hint">Digits only. Example: 2349132887447. Do not include a plus sign.</p>
+          <p class="hint">Digits only, including country code. Request a code only for your own WhatsApp account and enter it promptly.</p>
           <button id="pairBtn" class="primary" type="submit">Generate pairing code</button>
         </form>
         <div id="statusBox" class="status" role="status" aria-live="polite"></div>
@@ -77,7 +74,6 @@
   <script>
     const form = document.getElementById('pairForm');
     const button = document.getElementById('pairBtn');
-    const accessKeyInput = document.getElementById('accessKey');
     const numberInput = document.getElementById('num');
     const statusBox = document.getElementById('statusBox');
     const codeBox = document.getElementById('codeBox');
@@ -119,9 +115,7 @@
     }
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      const accessKey = accessKeyInput.value.trim();
       const number = numberInput.value.replace(/\D/g, '');
-      if (!accessKey) return showStatus('error', 'Enter the pairing access key from Render.');
       if (number.length < 7 || number.length > 15) return showStatus('error', 'Enter a valid number with country code, from 7 to 15 digits.');
       button.disabled = true;
       button.textContent = 'Requesting secure code…';
@@ -129,7 +123,7 @@
       showStatus('info', 'Contacting WhatsApp. Please wait a moment.');
       try {
         const response = await fetch('/api/pair', {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-pairing-access-key': accessKey },
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ number })
         });
         const data = await response.json();

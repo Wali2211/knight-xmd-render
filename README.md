@@ -14,13 +14,13 @@ npm install
 npm start
 ```
 
-Set a long random `PAIRING_ACCESS_KEY` before using the pairing page. Enter that key and your full WhatsApp number to request a pairing code, then enter the one-time code in WhatsApp under **Linked devices → Link with phone number**. Keep both keys private. Do not publish `.env`, `sessions/`, `database.json`, or generated authentication data.
+The pairing page is public and does not ask for an access key. Request a code only for your own WhatsApp number, including the country code, and enter it promptly under **Linked devices → Link with phone number**. Keep the one-time code private. `PAIRING_ACCESS_KEY` is still used to protect the legacy GET pairing endpoint, logout, and multi-device administration endpoints. Do not publish `.env`, `sessions/`, `database.json`, or generated authentication data.
 
 ## Deploy on Render
 
-The repository includes a `render.yaml` Blueprint for a free Node.js web service. It uses `npm install` to build, `npm start` to run, and `/health` for health checks. Render generates `PAIRING_ACCESS_KEY` during Blueprint setup; find it in the service's Environment settings and enter it on the pairing page. The `.env.example` file is a template only; never commit a real `.env` file.
+The repository includes a `render.yaml` Blueprint for a free Node.js web service. It uses `npm install` to build, `npm start` to run, and `/health` for health checks. Render generates `PAIRING_ACCESS_KEY` during Blueprint setup for protected logout and multi-device administration operations; the public pairing page does not need it. The `.env.example` file is a template only; never commit a real `.env` file.
 
-Render's **Public Git Repository** import is documented for public repositories you don't belong to and does not support automatic deploys. A Git provider connection is the normal way to deploy your own repository and enable automatic deploys. Free web services spin down when idle and have an ephemeral filesystem. Knight XMD stores WhatsApp sessions locally, so a free Render service is only suitable for testing; it will not reliably keep a bot online or preserve sessions. Continuous use requires a suitable paid service with persistent storage or another host. Check current Render pricing before selecting a paid option.
+Render's **Public Git Repository** import is documented for public repositories you don't belong to and does not support automatic deploys. A Git provider connection is the normal way to deploy your own repository and enable automatic deploys. Free web services spin down when idle and have an ephemeral filesystem. Knight XMD stores WhatsApp sessions locally, so a free Render service is only suitable for testing; it will not reliably keep a bot online or preserve sessions. If you later attach a persistent disk mounted at `/var/data`, set `SESSION_DIR=/var/data/sessions`; the current free service has no persistent disk configured. Continuous use requires a suitable always-on service with persistent storage or another host. Check current Render pricing before selecting a paid option.
 
 ## Commands added or updated
 
@@ -44,7 +44,7 @@ A source-cited review of six recent public XMD/Baileys repositories, focusing on
 
 ## Checks
 
-The automated regression suite passes 38/38 tests, including reaction-sticker commands, mocked `.play`/`.song`/`.video` command wiring, and Anti-Bug group-toggle, deletion, malformed-payload, and false-positive cases. Run tests and JavaScript syntax checks with:
+The automated regression suite passes 47/47 tests, including reaction-sticker commands, mocked `.play`/`.song`/`.video` command wiring, Anti-Bug cases, Baileys pairing-readiness event handling, and checks that the main pairing page is keyless while logout remains protected. The pairing tests use a fake event emitter; they do not prove an end-to-end WhatsApp account link. Run tests and JavaScript syntax checks with:
 
 ```sh
 npm test
