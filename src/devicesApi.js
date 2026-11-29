@@ -5,6 +5,7 @@ const express = require('express');
 const router = express.Router();
 const deviceStatus = require('./deviceStatus');
 const { pairDeviceSlot, logoutDeviceSlot, syncStatus } = require('./multiDevice');
+const { requirePairingAccess } = require('./pairingAuth');
 
 // GET /api/devices - List all 2-20
 router.get('/devices', (req, res) => {
@@ -39,13 +40,13 @@ router.get('/devices/:slot', (req, res) => {
 
 // POST /api/pair/5  Body: { phone: "2348012345678" }
 // Any number can pair with any slot
-router.post('/pair/:slot', async (req, res) => {
+router.post('/pair/:slot', requirePairingAccess, async (req, res) => {
   try {
     const slot = parseInt(req.params.slot);
-    const { phone } = req.body || {};
-    if (!phone) return res.json({ success: false, error: 'Phone number required' });
+    const phone = String(req.body?.phone || '').replace(/[^0-9]/g, '');
+    if (phone.length < 7 || phone.length > 15) return res.status(400).json({ success: false, error: 'Use a valid phone number with country code.' });
     const result = await pairDeviceSlot(slot, phone);
-    res.json({ success: result.success, slot, phone: String(phone).replace(/[^0-9]/g, ''), code: result.code || null, message: result.message, owner: String(phone).replace(/[^0-9]/g, '') });
+    res.json({ success: result.success, slot, phone, code: result.code || null, message: result.message, owner: phone });
   } catch (e) {
     // ✅ ADDED: Hijack attempt go come here as error from multiDevice.js
     // Example: "Device 5 already ONLINE for 23480..." - user go see am
@@ -55,7 +56,7 @@ router.post('/pair/:slot', async (req, res) => {
 
 // ✅ ADDED: POST /api/logout/:slot Body: { phone: "2348012345678" }
 // Only owner fit logout him own device
-router.post('/logout/:slot', async (req, res) => {
+router.post('/logout/:slot', requirePairingAccess, async (req, res) => {
   try {
     const slot = parseInt(req.params.slot);
     const { phone, owner } = req.body || {};

@@ -118,7 +118,7 @@ module.exports = [
 
   // ========== OWNER - Your style, fixed to work for private ==========
   {
-    command: ['owner', 'creator'],
+    command: ['sudoowner'],
     run: async ({ reply, sock, from, m }) => {
       // Must work for private DM too - no groupOnly
       let config = {};

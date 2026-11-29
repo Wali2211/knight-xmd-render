@@ -41,7 +41,7 @@ async function testDownloadSpeed() {
 
 module.exports = [
   {
-    command: ['ping2', 'speed', 'speedtest', 'pingtest'],
+    command: ['ping2', 'pingtest'],
     run: async ({ sock, from, m, reply }) => {
       const start = Date.now();
 

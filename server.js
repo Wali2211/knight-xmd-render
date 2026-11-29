@@ -5,6 +5,7 @@ const fs = require('fs-extra');
 const config = require('./config');
 const { startBot, activeSockets } = require('./src/connection');
 const devicesApi = require('./src/devicesApi'); // <-- 20 DEVICES - NEW
+const { requirePairingAccess } = require('./src/pairingAuth');
 
 const app = express();
 app.use(express.json());
@@ -13,9 +14,9 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api', devicesApi); // <-- 20 DEVICES API - NEW - GET /api/devices , POST /api/pair/:slot
 
 // ========== PAIRING - FIXED - NO BLOCKING ==========
-app.post('/api/pair', async (req, res) => {
+app.post('/api/pair', requirePairingAccess, async (req, res) => {
   try {
-    const { number } = req.body;
+    const number = String(req.body?.number || '');
     if (!number) return res.json({ success: false, message: 'Number required. Example: 2348071569915' });
 
     const clean = number.replace(/[^0-9]/g, '');
@@ -35,10 +36,11 @@ app.post('/api/pair', async (req, res) => {
 });
 
 // ========== GETCODE - SIMON STYLE - for browser link ==========
-app.get('/getcode', async (req, res) => {
+app.get('/getcode', requirePairingAccess, async (req, res) => {
   try {
-    let phone = (req.query.number || req.query.phone || '').replace(/[^0-9]/g, '');
+    let phone = String(req.query.number || req.query.phone || '').replace(/[^0-9]/g, '');
     if (!phone) return res.json({ success: false, message: 'Add ?number=2348071569915' });
+    if (phone.length < 7 || phone.length > 15) return res.json({ success: false, message: 'Use a valid phone number with country code.' });
     const result = await startBot(phone);
     if (result.code) {
       return res.json({ success: true, code: result.code, phone, codeFormatted: result.code.match(/.{1,4}/g)?.join("-") });
@@ -68,10 +70,10 @@ app.get('/api/status', (req, res) => {
 });
 
 // ========== LOGOUT / STOP BOT ==========
-app.post('/api/logout', async (req, res) => {
+app.post('/api/logout', requirePairingAccess, async (req, res) => {
   try {
-    const { number } = req.body;
-    const clean = (number || '').replace(/[^0-9]/g, '');
+    const clean = String(req.body?.number || '').replace(/[^0-9]/g, '');
+    if (!clean) return res.status(400).json({ success: false, message: 'Number required.' });
     const sock = activeSockets[clean];
     if (sock) {
       try { await sock.logout(); } catch {}

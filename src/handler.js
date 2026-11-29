@@ -67,19 +67,37 @@ global.dbSave = saveDB;
 loadDB();
 
 let plugins = [];
+let pluginSources = new Map();
 const pluginDir = path.join(__dirname, '..', 'plugins');
 function loadPlugins() {
   plugins = [];
+  pluginSources = new Map();
   const files = fs.readdirSync(pluginDir).filter(file => file.endsWith('.js')).sort();
   for (const file of files) {
     const fullPath = path.join(pluginDir, file);
     try {
       delete require.cache[require.resolve(fullPath)];
       const loaded = require(fullPath);
-      if (Array.isArray(loaded)) plugins.push(...loaded);
-      else if (loaded && typeof loaded === 'object') plugins.push(loaded);
+      const commands = Array.isArray(loaded) ? loaded : loaded && typeof loaded === 'object' ? [loaded] : [];
+      for (const command of commands) {
+        plugins.push(command);
+        pluginSources.set(command, file);
+      }
     } catch (error) {
       console.error(`[PLUGIN] Failed to load ${file}:`, error.stack || error.message);
+    }
+  }
+  const firstOwner = new Map();
+  for (const plugin of plugins) {
+    const aliases = Array.isArray(plugin?.command) ? plugin.command : [plugin?.command];
+    for (const alias of aliases) {
+      if (typeof alias !== 'string' || !alias.trim()) continue;
+      const normalized = alias.trim().toLowerCase();
+      if (firstOwner.has(normalized)) {
+        console.warn(`[PLUGIN] Duplicate command .${normalized}: ${firstOwner.get(normalized)} wins over ${pluginSources.get(plugin) || 'unknown plugin'}`);
+      } else {
+        firstOwner.set(normalized, pluginSources.get(plugin) || 'unknown plugin');
+      }
     }
   }
   console.log(`[PLUGINS] Loaded ${plugins.length} commands from ${files.length} files`);

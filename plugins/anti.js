@@ -405,7 +405,7 @@ const commands = [
     }
   },
   {
-    command: ['antiwarn', 'warnings', 'warnlist'],
+    command: ['antiwarn', 'antiwarnlist'],
     adminOnly: true,
     run: async ({ reply, from, isGroup }) => {
       if (!isGroup) return reply('❌ Only in group.');
@@ -419,7 +419,7 @@ const commands = [
     }
   },
   {
-    command: ['resetwarn', 'clearwarn'],
+    command: ['clearantiwarn'],
     adminOnly: true,
     run: async ({ reply, from, isGroup }) => {
       if (!isGroup) return reply('❌ Only in group.');

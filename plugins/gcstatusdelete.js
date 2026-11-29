@@ -121,7 +121,7 @@ module.exports = [
 
   // ===== 2. .gwarn - Reply =====
   {
-    command: ['gwarn', 'warn'],
+    command: ['gwarn'],
     run: async ({ sock, m, from, reply }) => {
       if (!from.endsWith('@g.us')) return reply('❌ Only in groups');
       const q = getQuoted(m);
@@ -156,7 +156,7 @@ module.exports = [
 
   // ===== 3. .gunwarn =====
   {
-    command: ['gunwarn', 'unwarn'],
+    command: ['gunwarn'],
     run: async ({ m, from, reply, args }) => {
       const q = getQuoted(m);
       const ctx = unwrap(m.message)?.extendedTextMessage?.contextInfo;
@@ -174,7 +174,7 @@ module.exports = [
 
   // ===== 4. .gwarnings =====
   {
-    command: ['gwarnings', 'gwarns', 'warnings'],
+    command: ['gwarnings', 'gwarns'],
     run: async ({ from, reply }) => {
       const db = loadDB();
       const all = db[from] || {};

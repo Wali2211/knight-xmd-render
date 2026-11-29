@@ -178,11 +178,11 @@ module.exports = [
     }
   },
   {
-    command: ['setname', 'setgname', 'groupname'],
+    command: ['setgname', 'groupname'],
     adminOnly: true,
     run: async ({ sock, from, isGroup, text, reply }) => {
       if (!onlyGroup(isGroup, reply)) return;
-      if (!text?.trim()) return reply('Usage: .setname New Group Name');
+      if (!text?.trim()) return reply('Usage: .setgname New Group Name');
       try { await sock.groupUpdateSubject(from, text.trim()); await reply(`✅ Name changed to: ${text.trim()}`); }
       catch (e) { await actionFailed(reply, 'change the group name', e); }
     }
@@ -216,14 +216,14 @@ module.exports = [
     }
   },
   {
-    command: ['kick', 'remove'],
+    command: ['groupkick'],
     adminOnly: true,
     run: async ({ sock, from, isGroup, m, text, reply, isOwner }) => {
       if (!onlyGroup(isGroup, reply)) return;
       try {
         const group = await sock.groupMetadata(from);
         const target = getTarget(m, text, group);
-        if (!target) return reply('Usage: Reply to a member or use .kick @member / .kick 234...');
+        if (!target) return reply('Usage: Reply to a member or use .groupkick @member / .groupkick 234...');
         const participant = findParticipant(group, target);
         if (!participant) return reply('❌ That person is not in this group.');
         if (isAdmin(participant) && !isOwner) return reply('❌ Only the bot owner can remove a group admin.');
@@ -233,7 +233,7 @@ module.exports = [
     }
   },
   {
-    command: ['promote', 'makeadmin'],
+    command: ['grouppromote'],
     adminOnly: true,
     run: async ({ sock, from, isGroup, m, text, reply }) => {
       if (!onlyGroup(isGroup, reply)) return;
@@ -250,7 +250,7 @@ module.exports = [
     }
   },
   {
-    command: ['demote', 'removeadmin'],
+    command: ['groupdemote'],
     adminOnly: true,
     run: async ({ sock, from, isGroup, m, text, reply }) => {
       if (!onlyGroup(isGroup, reply)) return;
@@ -267,12 +267,12 @@ module.exports = [
     }
   },
   {
-    command: ['add'],
+    command: ['groupadd'],
     adminOnly: true,
     run: async ({ sock, from, isGroup, text, reply }) => {
       if (!onlyGroup(isGroup, reply)) return;
       const number = clean(text);
-      if (number.length < 7 || number.length > 15) return reply('Usage: .add 2348071569915');
+      if (number.length < 7 || number.length > 15) return reply('Usage: .groupadd 2348071569915');
       try {
         const result = await sock.groupParticipantsUpdate(from, [`${number}@s.whatsapp.net`], 'add');
         const status = result?.[0]?.status;

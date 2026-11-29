@@ -115,8 +115,8 @@ function attachEngine(sock) {
 
 const plugin = [
   {
-    // .ss still work: reply to status with .ss
-    command: ['ss', 'savestatus', 'save', 'sv'],
+    // Use distinct aliases so .ss can remain the screenshot command.
+    command: ['savestatus', 'save', 'sv'],
     run: async ({ sock, from, m, reply }) => {
       try {
         const ctx = m.message.extendedTextMessage?.contextInfo;
