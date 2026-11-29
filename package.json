@@ -1,0 +1,40 @@
+{
+  "name": "knight-xmd",
+  "version": "1.0.0",
+  "description": "Knight XMD - WhatsApp bot by Lord Knight",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Wali2211/knight-xmd-render.git"
+  },
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build": "npm install",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ceaser-baileys": "^3.4.15",
+    "@whiskeysockets/baileys": "^6.7.0",
+    "axios": "^1.7.9",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "fs-extra": "^11.2.0",
+    "@tensorflow/tfjs-node": "^4.17.0",
+    "nsfwjs": "^2.4.2",
+    "sharp": "^0.33.5",
+    "pino": "^8.21.0",
+    "wa-sticker-formatter": "^4.4.3",
+    "cheerio": "^1.0.0",
+    "node-fetch": "^3.3.2",
+    "form-data": "^4.0.0",
+    "file-type": "^19.0.0",
+    "moment-timezone": "^0.5.45",
+    "ws": "^8.18.0",
+    "jimp": "^0.22.12",
+    "uuid": "^11.0.3",
+    "chalk": "^4.1.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

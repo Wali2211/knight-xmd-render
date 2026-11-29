@@ -1,0 +1,40 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { messageBugReason } = require('../src/antibug');
+
+test('anti-bug does not flag an ordinary sticker or normal business contact', () => {
+  assert.equal(messageBugReason({ message: { stickerMessage: { mimetype: 'image/webp', fileLength: 120000, width: 512, height: 512 } } }), null);
+  assert.equal(messageBugReason({ message: { contactMessage: { displayName: 'Local Shop', vcard: 'TEL;CELL:+2348000000000' } } }), null);
+});
+
+test('anti-bug flags group and channel invite links', () => {
+  assert.match(messageBugReason({ message: { conversation: 'Join https://chat.whatsapp.com/example' } }, 'Join https://chat.whatsapp.com/example'), /invite link/i);
+  assert.match(messageBugReason({ message: { conversation: 'https://whatsapp.com/channel/abc/1' } }, 'https://whatsapp.com/channel/abc/1'), /invite link/i);
+});
+
+test('anti-bug normalizes zero-width characters in invite links', () => {
+  const text = 'Join https://chat.\u200bwhatsapp.com/example';
+  assert.match(messageBugReason({ message: { conversation: text } }, text), /invite link/i);
+});
+
+test('anti-bug flags unusually large stickers, infinite sizes, and malformed contacts', () => {
+  assert.match(messageBugReason({ message: { stickerMessage: { mimetype: 'image/webp', fileLength: 9 * 1024 * 1024 } } }), /oversized media|oversized sticker/i);
+  assert.match(messageBugReason({ message: { stickerMessage: { mimetype: 'image/webp', fileLength: 'Infinity' } } }), /oversized media|oversized sticker/i);
+  assert.match(messageBugReason({ message: { contactMessage: { displayName: 'x'.repeat(301) } } }), /business\/contact name/i);
+  assert.match(messageBugReason({ message: { contactMessage: { vcard: 'x'.repeat(12001) } } }), /contact card/i);
+  assert.match(messageBugReason({ message: { contactMessage: { phoneNumber: '2'.repeat(41) } } }), /malformed contact number/i);
+});
+
+test('anti-bug flags excessive text, control characters, and deeply nested payloads', () => {
+  assert.match(messageBugReason({ message: { conversation: 'x'.repeat(12001) } }, 'x'.repeat(12001)), /oversized text/i);
+  const controls = '\u202e'.repeat(60) + 'A'.repeat(120);
+  assert.match(messageBugReason({ message: { conversation: controls } }, controls), /invisible\/control/i);
+  let nested = { leaf: true };
+  for (let i = 0; i < 20; i += 1) nested = { child: nested };
+  assert.match(messageBugReason({ message: nested }), /nested message/i);
+});
+
+test('anti-bug bounds traversal of large arrays before building an unbounded stack', () => {
+  const payload = { message: { nodes: new Array(3000).fill('x') } };
+  assert.match(messageBugReason(payload), /excessively complex/i);
+});

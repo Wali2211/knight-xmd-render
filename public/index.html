@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b10">
+  <meta name="description" content="Pair your WhatsApp device with Knight XMD by Lord Knight.">
+  <title>Knight XMD | Lord Knight Pairing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{color-scheme:dark;--bg:#090b10;--panel:#121720;--line:rgba(255,255,255,.1);--text:#f5f6f8;--muted:#a5adba;--gold:#e3bd72;--cyan:#80e1df;--danger:#ff8585;--green:#78dba3}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(850px 520px at 10% 5%,rgba(70,102,122,.17),transparent 65%),radial-gradient(750px 600px at 100% 80%,rgba(176,134,69,.1),transparent 62%),var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
+    a{color:inherit}.shell{max-width:1100px;margin:0 auto;padding:22px 22px 42px}.nav{height:52px;display:flex;align-items:center;justify-content:space-between;margin-bottom:30px}.brand{display:flex;align-items:center;gap:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:12px}.brand-mark{width:34px;height:34px;border:1px solid rgba(227,189,114,.55);border-radius:11px;display:grid;place-items:center;color:var(--gold);font:700 16px 'Space Grotesk'}.live{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:8px 12px;color:var(--muted);font-size:12px}.dot{width:7px;height:7px;background:var(--green);border-radius:50%;box-shadow:0 0 14px var(--green)}
+    .layout{display:grid;grid-template-columns:1.02fr .98fr;gap:22px;align-items:stretch}.hero{min-height:650px;position:relative;overflow:hidden;border-radius:26px;border:1px solid var(--line);background:#111820}.hero img{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;object-position:center 36%;filter:saturate(.83)}.hero:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,8,12,.08) 20%,rgba(4,8,12,.28) 52%,rgba(4,8,12,.96) 100%),linear-gradient(90deg,rgba(8,10,14,.2),transparent 70%)}.hero-copy{position:absolute;z-index:1;left:34px;right:34px;bottom:32px}.eyebrow{color:var(--gold);font-size:11px;letter-spacing:.2em;text-transform:uppercase;font-weight:700}.hero h1{font:600 clamp(34px,5vw,54px)/1.02 'Space Grotesk',sans-serif;letter-spacing:-.045em;margin:12px 0}.hero h1 span{color:var(--gold)}.hero-copy p{max-width:390px;color:#d8dce1;line-height:1.65;margin:0;font-size:14px}.signature{margin-top:20px;color:var(--muted);font-size:12px}.signature strong{color:var(--text);font-weight:600}
+    .card{padding:30px;background:linear-gradient(145deg,rgba(21,27,37,.98),rgba(15,19,27,.97));border:1px solid var(--line);border-radius:26px;box-shadow:0 25px 85px rgba(0,0,0,.28)}.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:24px}.kicker{font-size:11px;color:var(--gold);letter-spacing:.16em;text-transform:uppercase;font-weight:700}.card h2{font:600 27px/1.15 'Space Grotesk',sans-serif;margin:8px 0 7px;letter-spacing:-.03em}.muted{color:var(--muted);font-size:13px;line-height:1.55;margin:0}.lock{width:40px;height:40px;border-radius:14px;display:grid;place-items:center;border:1px solid rgba(128,225,223,.25);color:var(--cyan);background:rgba(128,225,223,.07);font-size:17px;flex:none}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:0 0 23px}.stat{padding:12px 13px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)}.stat b{display:block;font:600 18px 'Space Grotesk';color:var(--text)}.stat span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.09em}
+    label{display:block;font-size:11px;color:#c5cbd3;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:9px}.number-wrap{display:flex;align-items:center;gap:10px;background:#0b0e14;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:0 14px;margin-bottom:12px;transition:border .2s,box-shadow .2s}.number-wrap:focus-within{border-color:rgba(128,225,223,.65);box-shadow:0 0 0 3px rgba(128,225,223,.09)}.dial{font-size:13px;color:var(--gold);font-weight:700;white-space:nowrap}.number-wrap input{min-width:0;width:100%;background:none;border:0;outline:0;color:var(--text);padding:15px 0;font:600 16px 'DM Sans';letter-spacing:.035em}.number-wrap input::placeholder{color:#69717c;font-weight:400}.hint{font-size:11px;color:#858e9b;margin:-3px 0 17px}.primary{width:100%;border:0;border-radius:14px;background:linear-gradient(100deg,#e3bd72,#c99b4e);color:#17130c;padding:15px 17px;font:700 13px 'DM Sans';letter-spacing:.075em;text-transform:uppercase;cursor:pointer;transition:transform .18s,filter .18s}.primary:hover{transform:translateY(-1px);filter:brightness(1.08)}.primary:disabled{opacity:.55;cursor:wait;transform:none}.status{display:none;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.45;margin:14px 0 0}.status.show{display:block}.status.info{background:rgba(128,225,223,.08);border:1px solid rgba(128,225,223,.2);color:#b7f1ef}.status.success{background:rgba(120,219,163,.08);border:1px solid rgba(120,219,163,.24);color:#a8edc4}.status.error{background:rgba(255,133,133,.08);border:1px solid rgba(255,133,133,.24);color:#ffb3b3}
+    .code-card{display:none;text-align:center;margin-top:15px;padding:17px;border:1px dashed rgba(227,189,114,.45);border-radius:15px;background:rgba(227,189,114,.035)}.code-card.show{display:block}.code-label{font-size:10px;letter-spacing:.17em;text-transform:uppercase;color:var(--gold);font-weight:700}.code{font:700 clamp(27px,7vw,35px) 'Space Grotesk';letter-spacing:.18em;margin:8px 0 12px}.copy{border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:var(--text);border-radius:10px;padding:9px 14px;font:600 12px 'DM Sans';cursor:pointer}.steps{border-top:1px solid var(--line);margin-top:24px;padding-top:20px}.steps h3{font:600 13px 'Space Grotesk';margin:0 0 13px}.step{display:flex;align-items:flex-start;gap:11px;color:#c1c7d0;font-size:12px;line-height:1.55;margin:10px 0}.step i{display:grid;place-items:center;width:21px;height:21px;border:1px solid rgba(227,189,114,.3);border-radius:50%;font-style:normal;font-size:10px;color:var(--gold);flex:none}.step b{color:var(--text)}.footer{display:flex;justify-content:space-between;gap:14px;margin-top:22px;color:#77808d;font-size:11px}.footer strong{color:#aab1bc;font-weight:600}.footer a{text-decoration:none}.footer a:hover{color:var(--gold)}
+    @media(max-width:780px){.shell{padding:14px 14px 30px}.nav{margin-bottom:16px}.layout{grid-template-columns:1fr;gap:14px}.hero{min-height:280px;max-height:340px}.hero-copy{left:22px;right:22px;bottom:21px}.hero h1{font-size:35px}.card{padding:23px 20px;border-radius:22px}.hero{border-radius:22px}}
+    @media(max-width:390px){.stats{gap:6px}.stat{padding:10px 8px}.stat b{font-size:16px}.card h2{font-size:24px}.brand{font-size:10px}}
+    @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="nav">
+      <div class="brand"><span class="brand-mark">K</span><span>Knight XMD <span style="color:#7f8996;font-weight:500">/ Lord Knight</span></span></div>
+      <div class="live"><span class="dot"></span><span id="liveText">Checking service</span></div>
+    </header>
+    <section class="layout">
+      <section class="hero" aria-label="Knight XMD artwork">
+        <img src="/assets/knight-hero.jpg" alt="Anime-inspired artwork selected by Lord Knight" onerror="this.style.display='none'">
+        <div class="hero-copy">
+          <div class="eyebrow">Private device pairing</div>
+          <h1>Link your<br><span>next chapter.</span></h1>
+          <p>Connect a WhatsApp device to Knight XMD using a one-time pairing code. Your code appears here only after you request it for your own number.</p>
+          <div class="signature">Built for WhatsApp • <strong>By Lord Knight</strong></div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="pairTitle">
+        <div class="card-head">
+          <div><div class="kicker">Secure connection</div><h2 id="pairTitle">Pair your device</h2><p class="muted">Enter the phone number you want to link, including its country code.</p></div>
+          <div class="lock" aria-hidden="true">⌑</div>
+        </div>
+        <div class="stats" aria-label="Service information">
+          <div class="stat"><b id="statOnline">—</b><span>Online</span></div>
+          <div class="stat"><b>Baileys</b><span>Connection</span></div>
+          <div class="stat"><b id="statPrefix">.</b><span>Prefix</span></div>
+        </div>
+        <form id="pairForm">
+          <label for="num">WhatsApp number</label>
+          <div class="number-wrap"><span class="dial">+ Country code</span><input id="num" name="number" placeholder="2349132887447" inputmode="numeric" autocomplete="tel" maxlength="18" required></div>
+          <p class="hint">Digits only. Example: 2349132887447. Do not include a plus sign.</p>
+          <button id="pairBtn" class="primary" type="submit">Generate pairing code</button>
+        </form>
+        <div id="statusBox" class="status" role="status" aria-live="polite"></div>
+        <div id="codeBox" class="code-card">
+          <div class="code-label">Your one-time pairing code</div>
+          <div id="code" class="code">•••• ••••</div>
+          <button class="copy" id="copyBtn" type="button">Copy code</button>
+        </div>
+        <div class="steps">
+          <h3>Connect in three steps</h3>
+          <div class="step"><i>1</i><span>Request your code above and keep this page open.</span></div>
+          <div class="step"><i>2</i><span>In WhatsApp, open <b>Linked devices</b> and choose <b>Link with phone number</b>.</span></div>
+          <div class="step"><i>3</i><span>Enter the code shown here. When linked, send <b>.ping</b> to your bot.</span></div>
+        </div>
+        <div class="footer"><span><strong>Knight XMD</strong> • Lord Knight</span><a href="https://pin.it/3n5FCwgPw" target="_blank" rel="noopener noreferrer">Artwork source</a></div>
+      </section>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById('pairForm');
+    const button = document.getElementById('pairBtn');
+    const numberInput = document.getElementById('num');
+    const statusBox = document.getElementById('statusBox');
+    const codeBox = document.getElementById('codeBox');
+    const codeEl = document.getElementById('code');
+    let currentCode = '';
+    let pollTimer;
+
+    function showStatus(kind, message) {
+      statusBox.className = `status show ${kind}`;
+      statusBox.textContent = message;
+    }
+    async function refreshStatus() {
+      try {
+        const response = await fetch('/api/status', { cache: 'no-store' });
+        const data = await response.json();
+        document.getElementById('statOnline').textContent = Number(data.online || 0);
+        document.getElementById('statPrefix').textContent = data.prefix || '.';
+        document.getElementById('liveText').textContent = data.online ? `${data.online} device${data.online === 1 ? '' : 's'} online` : 'Service ready';
+      } catch {
+        document.getElementById('liveText').textContent = 'Service unavailable';
+      }
+    }
+    async function pollPairing(number) {
+      clearInterval(pollTimer);
+      let tries = 0;
+      pollTimer = setInterval(async () => {
+        tries += 1;
+        if (tries > 60) return clearInterval(pollTimer);
+        try {
+          const response = await fetch(`/api/status?number=${encodeURIComponent(number)}`, { cache: 'no-store' });
+          const data = await response.json();
+          if (data.requestedConnected) {
+            clearInterval(pollTimer);
+            showStatus('success', 'Device connected. You can now send .ping to your bot.');
+            await refreshStatus();
+          }
+        } catch {}
+      }, 3000);
+    }
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const number = numberInput.value.replace(/\D/g, '');
+      if (number.length < 7 || number.length > 15) return showStatus('error', 'Enter a valid number with country code, from 7 to 15 digits.');
+      button.disabled = true;
+      button.textContent = 'Requesting secure code…';
+      codeBox.classList.remove('show');
+      showStatus('info', 'Contacting WhatsApp. Please wait a moment.');
+      try {
+        const response = await fetch('/api/pair', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ number })
+        });
+        const data = await response.json();
+        if (data.code) {
+          currentCode = String(data.code);
+          codeEl.textContent = currentCode;
+          codeBox.classList.add('show');
+          showStatus('info', 'Enter this code in WhatsApp → Linked devices → Link with phone number.');
+          pollPairing(number);
+        } else if (data.alreadyConnected) {
+          currentCode = '';
+          showStatus('success', 'This device is already connected. Send .ping to your bot.');
+          await refreshStatus();
+        } else {
+          showStatus('error', data.message || 'Could not generate a code. Please wait and try again.');
+        }
+      } catch {
+        showStatus('error', 'Could not reach the pairing service. Check your connection and try again.');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Generate pairing code';
+      }
+    });
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      if (!currentCode) return;
+      try {
+        await navigator.clipboard.writeText(currentCode);
+        showStatus('success', 'Pairing code copied. Paste it into WhatsApp now.');
+      } catch {
+        showStatus('info', `Your pairing code is ${currentCode}. Select and copy it manually.`);
+      }
+    });
+    refreshStatus();
+  </script>
+</body>
+</html>

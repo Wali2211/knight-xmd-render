@@ -1,0 +1,5 @@
+[phases.setup]
+nixPkgs = ["...", "yt-dlp", "ffmpeg", "deno"]
+
+[start]
+cmd = "npm start"

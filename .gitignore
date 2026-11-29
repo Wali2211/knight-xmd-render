@@ -1,0 +1,13 @@
+node_modules/
+sessions/
+session/
+database.json
+.env
+.env.*
+!.env.example
+auth_info_baileys/
+creds.json
+*.session
+*.log
+npm-debug.log*
+.DS_Store
