@@ -13,6 +13,7 @@ const path = require('path');
 const config = require('../config');
 const { handleMessage } = require('./handler');
 const { waitForPairingReady } = require('./pairingReadiness');
+const { shouldClearAuthState } = require('./sessionCleanupPolicy');
 
 const activeSockets = {};
 const sessionsDir = process.env.SESSION_DIR
@@ -65,6 +66,26 @@ global.getSessionSettings = loadSessionSettings;
 global.saveSessionSettings = saveSessionSettings;
 
 const startRequests = new Map();
+const pendingSessionCleanups = new Map();
+
+function clearSessionDirectory(clean, sessionPath) {
+  const existingCleanup = pendingSessionCleanups.get(clean);
+  if (existingCleanup) return existingCleanup;
+
+  let cleanupPromise;
+  cleanupPromise = Promise.resolve()
+    .then(() => fs.remove(sessionPath))
+    .then(() => true)
+    .catch((error) => {
+      console.error('[AUTH] Failed to clear stale session directory:', error?.code || error?.name || 'Error');
+      return false;
+    })
+    .finally(() => {
+      if (pendingSessionCleanups.get(clean) === cleanupPromise) pendingSessionCleanups.delete(clean);
+    });
+  pendingSessionCleanups.set(clean, cleanupPromise);
+  return cleanupPromise;
+}
 
 function startBot(number) {
   const clean = String(number).replace(/[^0-9]/g, '');
@@ -83,6 +104,12 @@ function startBot(number) {
 }
 
 async function startBotInternal(clean) {
+  const sessionPath = path.join(sessionsDir, clean);
+  const pendingCleanup = pendingSessionCleanups.get(clean);
+  if (pendingCleanup && !await pendingCleanup) {
+    return { success: false, message: 'Could not reset the previous WhatsApp session. Try again later.' };
+  }
+
   const old = activeSockets[clean];
   if (old) {
     if (old.user) {
@@ -95,11 +122,14 @@ async function startBotInternal(clean) {
     if (old.pairingCode && Date.now() - old.pairingCodeAt < 60000) {
       return { success: true, code: old.pairingCode, message: 'Use the current pairing code; do not request another yet.' };
     }
+    const oldWasRegistered = Boolean(old.registered || old.user);
     if (activeSockets[clean] === old) delete activeSockets[clean];
     try { old.end(); } catch {}
+    if (!oldWasRegistered && !await clearSessionDirectory(clean, sessionPath)) {
+      return { success: false, message: 'Could not reset the previous WhatsApp pairing attempt. Try again later.' };
+    }
   }
 
-  const sessionPath = path.join(sessionsDir, clean);
   await fs.ensureDir(sessionPath);
   const sessionSettings = loadSessionSettings(clean);
   const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
@@ -113,8 +143,7 @@ async function startBotInternal(clean) {
   const sock = makeWASocket({
     version,
     logger: pino({ level: 'silent' }),
-    printQRInTerminal: false,
-    browser: Browsers.macOS('Safari'),
+    browser: Browsers.macOS('Chrome'),
     auth: {
       creds: state.creds,
       keys: makeCacheableSignalKeyStore(state.keys, pino({ level: 'silent' }))
@@ -122,7 +151,7 @@ async function startBotInternal(clean) {
     markOnlineOnConnect: config.autoOnline || false,
     syncFullHistory: false,
     connectTimeoutMs: 60000,
-    keepAliveIntervalMs: 10000,
+    keepAliveIntervalMs: 30000,
     retryRequestDelayMs: 2000
   });
 
@@ -155,20 +184,31 @@ async function startBotInternal(clean) {
     }
     if (connection === 'close') {
       const ownsSocket = activeSockets[clean] === sock;
-      if (ownsSocket) delete activeSockets[clean];
       sock.pairingCode = null;
       const code = lastDisconnect?.error?.output?.statusCode;
+      const registered = Boolean(state.creds.registered || sock.registered);
+      const clearAuth = shouldClearAuthState({
+        ownsSocket,
+        registered,
+        statusCode: code,
+        loggedOutCodes: [DisconnectReason.loggedOut, 401, 440, 405]
+      });
+      if (ownsSocket) delete activeSockets[clean];
       console.log('[KNIGHT] WhatsApp connection closed:', code || 'unknown');
-      if (ownsSocket && [DisconnectReason.loggedOut, 401, 440, 405].includes(code)) {
-        await fs.remove(sessionPath).catch(() => {});
-        console.log('[KNIGHT] Invalid WhatsApp session cleared; request a fresh pairing code.');
-      } else if (ownsSocket && state.creds.registered && code !== DisconnectReason.loggedOut) {
+      if (clearAuth) {
+        const cleared = await clearSessionDirectory(clean, sessionPath);
+        if (cleared) {
+          console.log(registered
+            ? '[KNIGHT] Logged-out WhatsApp session cleared; request a fresh pairing code.'
+            : '[KNIGHT] Unregistered pairing session cleared; request a fresh code.');
+        }
+      } else if (ownsSocket && registered) {
         console.log('[KNIGHT] Reconnecting the registered session in 10 seconds.');
         setTimeout(() => {
           if (!activeSockets[clean]) startBot(clean).catch(() => {});
         }, 10000);
       } else if (ownsSocket) {
-        console.log('[KNIGHT] Unregistered pairing session ended; request a fresh code.');
+        console.log('[KNIGHT] Stale socket ended; a newer session remains active.');
       }
     }
   });
@@ -219,6 +259,9 @@ async function startBotInternal(clean) {
         if (activeSockets[clean] === sock) {
           delete activeSockets[clean];
           try { sock.end(); } catch {}
+          if (!state.creds.registered && !sock.registered) {
+            await clearSessionDirectory(clean, sessionPath);
+          }
         }
         return { success: false, message: error.message || 'Pairing failed. Please request a fresh code.' };
       }
@@ -235,4 +278,4 @@ async function startBotInternal(clean) {
   return { success: true, message: 'Bot connected / waiting', code: null };
 }
 
-module.exports = { startBot, activeSockets, sessionsDir, loadSessionSettings, saveSessionSettings };
+module.exports = { startBot, activeSockets, sessionsDir, loadSessionSettings, saveSessionSettings, clearSessionDirectory };

@@ -33,7 +33,7 @@
       <section class="hero" aria-label="Knight XMD artwork">
         <img src="/assets/knight-hero.jpg" alt="Anime-inspired artwork selected by Lord Knight" onerror="this.style.display='none'">
         <div class="hero-copy">
-          <div class="eyebrow">Private device pairing</div>
+          <div class="eyebrow">WhatsApp linked-device pairing</div>
           <h1>Link your<br><span>next chapter.</span></h1>
           <p>Connect a WhatsApp device to Knight XMD using a one-time pairing code. Your code appears here only after you request it for your own number.</p>
           <div class="signature">Built for WhatsApp • <strong>By Lord Knight</strong></div>
@@ -101,7 +101,11 @@
       let tries = 0;
       pollTimer = setInterval(async () => {
         tries += 1;
-        if (tries > 60) return clearInterval(pollTimer);
+          if (tries > 60) {
+            clearInterval(pollTimer);
+            showStatus('error', 'WhatsApp has not confirmed this linked device yet. If WhatsApp rejected the code, wait for this attempt to end and request a fresh code; avoid repeated requests.');
+            return;
+          }
         try {
           const response = await fetch(`/api/status?number=${encodeURIComponent(number)}`, { cache: 'no-store' });
           const data = await response.json();

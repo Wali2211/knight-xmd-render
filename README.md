@@ -6,7 +6,7 @@ This repository contains the extracted, sanitized source files. It does not incl
 
 ## Run locally
 
-Use Node.js 18 or newer. Copy `.env.example` to `.env`, set the values appropriate for your deployment, then install dependencies and start the server:
+Use Node.js 22.x, as declared in `package.json`. Copy `.env.example` to `.env`, set the values appropriate for your deployment, then install dependencies and start the server:
 
 ```sh
 cp .env.example .env
@@ -42,9 +42,11 @@ Moderation actions are group-scoped and require appropriate administrator permis
 
 A source-cited review of six recent public XMD/Baileys repositories, focusing on downloader registration and Anti-Bug/message-guard patterns, is in [`research/downloader-antibug-repo-audit.md`](research/downloader-antibug-repo-audit.md). The implementation notes also cover deployment, sticker evidence, and the no-key Ollama option.
 
+A source-cited comparison of the linked Knight-xmd repository and current WhatsApp client pairing models is in [`research/whatsapp-pairing-repo-audit.md`](research/whatsapp-pairing-repo-audit.md). It distinguishes Baileys' direct protocol flow from browser-automation clients and does not treat code issuance as proof of a successful link.
+
 ## Checks
 
-The automated regression suite passes 47/47 tests, including reaction-sticker commands, mocked `.play`/`.song`/`.video` command wiring, Anti-Bug cases, Baileys pairing-readiness event handling, and checks that the main pairing page is keyless while logout remains protected. The pairing tests use a fake event emitter; they do not prove an end-to-end WhatsApp account link. Run tests and JavaScript syntax checks with:
+The automated regression suite passes 52/52 tests, including reaction-sticker commands, mocked `.play`/`.song`/`.video` command wiring, Anti-Bug cases, Baileys pairing-readiness and stale-session cleanup decisions, rate limiting for the keyless public form, and checks that logout remains protected. The pairing tests use fakes and source assertions; they do not prove an end-to-end WhatsApp account link. Run tests and JavaScript syntax checks with:
 
 ```sh
 npm test

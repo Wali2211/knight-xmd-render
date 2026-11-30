@@ -3,7 +3,8 @@
 // Any number can pair with any device slot 2-20 via public/index.html
 'use strict';
 
-const { startBot, activeSockets } = require('./connection');
+const path = require('path');
+const { startBot, activeSockets, sessionsDir, clearSessionDirectory } = require('./connection');
 const deviceStatus = require('./deviceStatus');
 
 // Slot 2-20 -> Phone Number mapping (in memory only)
@@ -84,6 +85,8 @@ async function logoutDeviceSlot(slot, requesterNumber) {
   const sock = activeSockets[clean];
   try { if (sock) { await sock.logout().catch(() => {}); sock.end(); } } catch {}
   delete activeSockets[clean];
+  const cleared = await clearSessionDirectory(clean, path.join(sessionsDir, clean));
+  if (!cleared) throw new Error('Could not clear the WhatsApp session. Try again later.');
   delete slotMap[num];
   deviceStatus.set(num, { name: slotNames[num], number: '', status: 'OFFLINE', code: '', connected: false, owner: '' });
   return { success: true, message: `Device ${num} logged out` };

@@ -3,35 +3,35 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs-extra');
 const config = require('./config');
-const { startBot, activeSockets, sessionsDir } = require('./src/connection');
+const { startBot, activeSockets, sessionsDir, clearSessionDirectory } = require('./src/connection');
 const devicesApi = require('./src/devicesApi'); // <-- 20 DEVICES - NEW
 const { requirePairingAccess } = require('./src/pairingAuth');
+const { createPairingRateLimiter } = require('./src/pairingRateLimit');
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api', devicesApi); // <-- 20 DEVICES API - NEW - GET /api/devices , POST /api/pair/:slot
+const pairingRateLimiter = createPairingRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 5 });
 
-// ========== PAIRING - FIXED - NO BLOCKING ==========
-app.post('/api/pair', async (req, res) => {
+// Public, keyless pairing route. startBot coalesces duplicate requests and reuses a recent code.
+app.post('/api/pair', pairingRateLimiter, async (req, res) => {
   try {
     const number = String(req.body?.number || '');
-    if (!number) return res.json({ success: false, message: 'Number required. Example: 2348071569915' });
+    if (!number) return res.status(400).json({ success: false, message: 'Number required. Example: 2348071569915' });
 
     const clean = number.replace(/[^0-9]/g, '');
     if (clean.length < 7 || clean.length > 15) {
-      return res.json({ success: false, message: 'Invalid number. Use full number with country code, e.g. 2348071569915' });
+      return res.status(400).json({ success: false, message: 'Invalid number. Use full number with country code, e.g. 2348071569915' });
     }
 
-    // FIX: DON'T block if socket exists - startBot() already handles
-    // returning same code if <25 sec, or restarting if dead.
-    // Blocking here was causing "couldn't link"
     const result = await startBot(clean);
-    res.json({ ...result, number: clean });
+    res.status(result.success ? 200 : 502).json({ ...result, number: clean });
   } catch (e) {
-    console.log('[PAIR ERROR]', e.message);
-    res.json({ success: false, message: e.message });
+    console.error('[PAIR ERROR]', e?.code || e?.name || 'Error');
+    res.status(500).json({ success: false, message: 'Pairing request failed. Wait briefly, then request a fresh code.' });
   }
 });
 
@@ -80,7 +80,8 @@ app.post('/api/logout', requirePairingAccess, async (req, res) => {
       try { sock.end(); } catch {}
       delete activeSockets[clean];
     }
-    await fs.remove(path.join(sessionsDir, clean)).catch(() => {});
+    const cleared = await clearSessionDirectory(clean, path.join(sessionsDir, clean));
+    if (!cleared) return res.status(500).json({ success: false, message: 'Could not clear the WhatsApp session. Try again later.' });
     res.json({ success: true, message: 'Logged out, session cleared. Get new code now.' });
   } catch (e) { res.json({ success: false, message: e.message }); }
 });

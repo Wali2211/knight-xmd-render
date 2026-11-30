@@ -14,7 +14,10 @@ test('main pairing page submits without a private access-key field or header', (
   assert.match(page, /fetch\('\/api\/pair'/);
 });
 
-test('main POST pairing endpoint is public while logout remains protected', () => {
-  assert.match(server, /app\.post\('\/api\/pair',\s*async\s*\(req,\s*res\)/);
+test('main POST pairing endpoint is public and rate-limited while logout remains protected', () => {
+  assert.match(server, /app\.post\('\/api\/pair',\s*pairingRateLimiter,\s*async\s*\(req,\s*res\)/);
+  const pairRoute = server.match(/app\.post\('\/api\/pair',[\s\S]*?\n\}\);/)?.[0] || '';
+  assert.doesNotMatch(pairRoute, /requirePairingAccess/);
+  assert.match(server, /maxRequests:\s*5/);
   assert.match(server, /app\.post\('\/api\/logout',\s*requirePairingAccess/);
 });
