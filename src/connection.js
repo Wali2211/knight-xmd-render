@@ -3,7 +3,7 @@ const {
   default: makeWASocket, 
   useMultiFileAuthState, 
   DisconnectReason, 
-  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   makeCacheableSignalKeyStore,
   Browsers 
 } = require('@whiskeysockets/baileys');
@@ -14,6 +14,7 @@ const config = require('../config');
 const { handleMessage } = require('./handler');
 const { waitForPairingReady } = require('./pairingReadiness');
 const { shouldClearAuthState } = require('./sessionCleanupPolicy');
+const { PAIRING_CODE_WINDOW_MS, isPairingCodeReusable } = require('./pairingCodePolicy');
 
 const activeSockets = {};
 const sessionsDir = process.env.SESSION_DIR
@@ -67,6 +68,34 @@ global.saveSessionSettings = saveSessionSettings;
 
 const startRequests = new Map();
 const pendingSessionCleanups = new Map();
+const WA_WEB_VERSION_CACHE_MS = 15 * 60 * 1000;
+let cachedWaWebVersion = null;
+let cachedWaWebVersionAt = 0;
+let pendingWaWebVersionRequest = null;
+
+function getCurrentWaWebVersion() {
+  if (cachedWaWebVersion && Date.now() - cachedWaWebVersionAt < WA_WEB_VERSION_CACHE_MS) {
+    return Promise.resolve({ version: cachedWaWebVersion, isLatest: true });
+  }
+  if (pendingWaWebVersionRequest) return pendingWaWebVersionRequest;
+
+  pendingWaWebVersionRequest = fetchLatestWaWebVersion({ timeout: 45000 })
+    .then((result) => {
+      const valid = result?.isLatest
+        && Array.isArray(result.version)
+        && result.version.length === 3
+        && result.version.every((part) => Number.isInteger(part) && part > 0);
+      if (valid) {
+        cachedWaWebVersion = result.version;
+        cachedWaWebVersionAt = Date.now();
+      }
+      return result;
+    })
+    .finally(() => {
+      pendingWaWebVersionRequest = null;
+    });
+  return pendingWaWebVersionRequest;
+}
 
 function clearSessionDirectory(clean, sessionPath) {
   const existingCleanup = pendingSessionCleanups.get(clean);
@@ -119,7 +148,7 @@ async function startBotInternal(clean) {
     if (old.registered) {
       return { success: true, code: null, message: 'WhatsApp is finishing device registration. Wait for it to connect.' };
     }
-    if (old.pairingCode && Date.now() - old.pairingCodeAt < 60000) {
+    if (isPairingCodeReusable(old.pairingCode, old.pairingCodeAt)) {
       return { success: true, code: old.pairingCode, message: 'Use the current pairing code; do not request another yet.' };
     }
     const oldWasRegistered = Boolean(old.registered || old.user);
@@ -130,15 +159,22 @@ async function startBotInternal(clean) {
     }
   }
 
+  let versionResult;
+  try {
+    versionResult = await getCurrentWaWebVersion();
+  } catch (error) {
+    console.error('[PAIR] Live WhatsApp Web version lookup failed:', error?.code || error?.name || 'Error');
+  }
+  if (!versionResult?.isLatest || !Array.isArray(versionResult.version) || versionResult.version.length !== 3 || !versionResult.version.every((part) => Number.isInteger(part) && part > 0)) {
+    console.error('[PAIR] No current WhatsApp Web version was available.');
+    return { success: false, message: 'Could not check WhatsApp compatibility right now. Wait briefly and try again.' };
+  }
+  const version = versionResult.version;
+  console.log('[PAIR] Using live WhatsApp Web version:', version.join('.'));
+
   await fs.ensureDir(sessionPath);
   const sessionSettings = loadSessionSettings(clean);
   const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
-
-  let version = [2, 3000, 0];
-  try {
-    const v = await fetchLatestBaileysVersion();
-    version = v.version;
-  } catch {}
 
   const sock = makeWASocket({
     version,
@@ -150,6 +186,7 @@ async function startBotInternal(clean) {
     },
     markOnlineOnConnect: config.autoOnline || false,
     syncFullHistory: false,
+    qrTimeout: PAIRING_CODE_WINDOW_MS,
     connectTimeoutMs: 60000,
     keepAliveIntervalMs: 30000,
     retryRequestDelayMs: 2000

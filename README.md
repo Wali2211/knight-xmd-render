@@ -14,11 +14,11 @@ npm install
 npm start
 ```
 
-The pairing page is public and does not ask for an access key. Request a code only for your own WhatsApp number, including the country code, and enter it promptly under **Linked devices → Link with phone number**. Keep the one-time code private. `PAIRING_ACCESS_KEY` is still used to protect the legacy GET pairing endpoint, logout, and multi-device administration endpoints. Do not publish `.env`, `sessions/`, `database.json`, or generated authentication data.
+The pairing page is public and does not ask for an access key. Request a code only for your own WhatsApp number, including the country code, and enter it promptly under **Linked devices → Link with phone number**. The app keeps a pairing attempt open for up to five minutes and displays a countdown; WhatsApp controls the code's server-side validity and may reject or close it earlier. The backend reads the current WhatsApp Web revision from WhatsApp instead of relying on Baileys' bundled revision. Keep the one-time code private. `PAIRING_ACCESS_KEY` is still used to protect the legacy GET pairing endpoint, logout, and multi-device administration endpoints. Do not publish `.env`, `sessions/`, `database.json`, or generated authentication data.
 
 ## Deploy on Render
 
-The repository includes a `render.yaml` Blueprint for a free Node.js web service. It uses `npm install` to build, `npm start` to run, and `/health` for health checks. Render generates `PAIRING_ACCESS_KEY` during Blueprint setup for protected logout and multi-device administration operations; the public pairing page does not need it. The `.env.example` file is a template only; never commit a real `.env` file.
+The repository includes a `render.yaml` Blueprint for a free Node.js web service. It uses `npm install` to build, `npm start` to run, and `/health` for health checks. Render supplies `PORT`; do not hard-code it on the service. Render generates `PAIRING_ACCESS_KEY` during Blueprint setup for protected logout and multi-device administration operations; the public pairing page does not need it. The `.env.example` file is a template only; never commit a real `.env` file.
 
 Render's **Public Git Repository** import is documented for public repositories you don't belong to and does not support automatic deploys. A Git provider connection is the normal way to deploy your own repository and enable automatic deploys. Free web services spin down when idle and have an ephemeral filesystem. Knight XMD stores WhatsApp sessions locally, so a free Render service is only suitable for testing; it will not reliably keep a bot online or preserve sessions. If you later attach a persistent disk mounted at `/var/data`, set `SESSION_DIR=/var/data/sessions`; the current free service has no persistent disk configured. Continuous use requires a suitable always-on service with persistent storage or another host. Check current Render pricing before selecting a paid option.
 
@@ -46,7 +46,7 @@ A source-cited comparison of the linked Knight-xmd repository and current WhatsA
 
 ## Checks
 
-The automated regression suite passes 52/52 tests, including reaction-sticker commands, mocked `.play`/`.song`/`.video` command wiring, Anti-Bug cases, Baileys pairing-readiness and stale-session cleanup decisions, rate limiting for the keyless public form, and checks that logout remains protected. The pairing tests use fakes and source assertions; they do not prove an end-to-end WhatsApp account link. Run tests and JavaScript syntax checks with:
+The automated regression suite passes 55/55 tests, including reaction-sticker commands, mocked `.play`/`.song`/`.video` command wiring, Anti-Bug cases, Baileys pairing-readiness and stale-session cleanup decisions, rate limiting for the keyless public form, five-minute pairing-window boundaries, and checks that logout remains protected and the live WhatsApp Web version is used. The pairing tests use fakes and source assertions; they do not prove an end-to-end WhatsApp account link. Run tests and JavaScript syntax checks with:
 
 ```sh
 npm test

@@ -62,6 +62,7 @@ app.get('/api/status', (req, res) => {
     online: bots.filter(b => activeSockets[b]?.user).length,
     waiting: bots.filter(b => !activeSockets[b]?.user).length,
     requestedConnected: requestedNumber ? !!activeSockets[requestedNumber]?.user : undefined,
+    requestedPairingActive: requestedNumber ? !!activeSockets[requestedNumber]?.pairingCode : undefined,
     uptime: Math.floor((Date.now() - (global.botStart || Date.now())) / 1000),
     prefix: config.prefix,
     mode: config.mode,

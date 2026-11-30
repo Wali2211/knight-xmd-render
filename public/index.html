@@ -59,6 +59,7 @@
         <div id="codeBox" class="code-card">
           <div class="code-label">Your one-time pairing code</div>
           <div id="code" class="code">•••• ••••</div>
+          <p id="codeCountdown" class="muted" aria-live="polite" style="margin:0 0 12px">Pairing window: up to 05:00. WhatsApp may reject a code sooner.</p>
           <button class="copy" id="copyBtn" type="button">Copy code</button>
         </div>
         <div class="steps">
@@ -78,12 +79,44 @@
     const statusBox = document.getElementById('statusBox');
     const codeBox = document.getElementById('codeBox');
     const codeEl = document.getElementById('code');
+    const codeCountdown = document.getElementById('codeCountdown');
+    const copyButton = document.getElementById('copyBtn');
+    const PAIRING_CODE_WINDOW_MS = 5 * 60 * 1000;
     let currentCode = '';
     let pollTimer;
+    let countdownTimer;
+    let pairingExpiresAt = 0;
 
     function showStatus(kind, message) {
       statusBox.className = `status show ${kind}`;
       statusBox.textContent = message;
+    }
+    function stopCodeCountdown() {
+      clearInterval(countdownTimer);
+      countdownTimer = undefined;
+      pairingExpiresAt = 0;
+    }
+    function startCodeCountdown() {
+      stopCodeCountdown();
+      pairingExpiresAt = Date.now() + PAIRING_CODE_WINDOW_MS;
+      copyButton.disabled = false;
+      const update = () => {
+        const remaining = Math.max(0, pairingExpiresAt - Date.now());
+        if (!remaining) {
+          clearInterval(countdownTimer);
+          currentCode = '';
+          codeEl.textContent = 'EXPIRED';
+          copyButton.disabled = true;
+          codeCountdown.textContent = 'The five-minute app window ended. WhatsApp may reject a code sooner; request a fresh one.';
+          return;
+        }
+        const totalSeconds = Math.ceil(remaining / 1000);
+        const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+        const seconds = String(totalSeconds % 60).padStart(2, '0');
+        codeCountdown.textContent = `App window: ${minutes}:${seconds} remaining. WhatsApp may end it sooner.`;
+      };
+      update();
+      countdownTimer = setInterval(update, 1000);
     }
     async function refreshStatus() {
       try {
@@ -101,18 +134,27 @@
       let tries = 0;
       pollTimer = setInterval(async () => {
         tries += 1;
-          if (tries > 60) {
-            clearInterval(pollTimer);
-            showStatus('error', 'WhatsApp has not confirmed this linked device yet. If WhatsApp rejected the code, wait for this attempt to end and request a fresh code; avoid repeated requests.');
-            return;
-          }
+        if (tries > 120) {
+          clearInterval(pollTimer);
+          showStatus('error', 'WhatsApp has not confirmed this linked device. The pairing attempt ended; request a fresh code.');
+          return;
+        }
         try {
           const response = await fetch(`/api/status?number=${encodeURIComponent(number)}`, { cache: 'no-store' });
           const data = await response.json();
           if (data.requestedConnected) {
             clearInterval(pollTimer);
+            stopCodeCountdown();
+            currentCode = '';
+            codeBox.classList.remove('show');
             showStatus('success', 'Device connected. You can now send .ping to your bot.');
             await refreshStatus();
+          } else if (data.requestedPairingActive === false) {
+            clearInterval(pollTimer);
+            stopCodeCountdown();
+            currentCode = '';
+            codeBox.classList.remove('show');
+            showStatus('error', 'WhatsApp closed this pairing attempt before it linked. Request a fresh code and enter it promptly.');
           }
         } catch {}
       }, 3000);
@@ -121,6 +163,9 @@
       event.preventDefault();
       const number = numberInput.value.replace(/\D/g, '');
       if (number.length < 7 || number.length > 15) return showStatus('error', 'Enter a valid number with country code, from 7 to 15 digits.');
+      clearInterval(pollTimer);
+      stopCodeCountdown();
+      currentCode = '';
       button.disabled = true;
       button.textContent = 'Requesting secure code…';
       codeBox.classList.remove('show');
@@ -135,23 +180,30 @@
           currentCode = String(data.code);
           codeEl.textContent = currentCode;
           codeBox.classList.add('show');
-          showStatus('info', 'Enter this code in WhatsApp → Linked devices → Link with phone number.');
+          startCodeCountdown();
+          showStatus('info', 'Enter this code in WhatsApp → Linked devices → Link with phone number. The app window is up to five minutes; WhatsApp may close it sooner.');
           pollPairing(number);
         } else if (data.alreadyConnected) {
           currentCode = '';
+          stopCodeCountdown();
+          codeBox.classList.remove('show');
           showStatus('success', 'This device is already connected. Send .ping to your bot.');
           await refreshStatus();
         } else {
+          currentCode = '';
+          stopCodeCountdown();
           showStatus('error', data.message || 'Could not generate a code. Please wait and try again.');
         }
       } catch {
+        currentCode = '';
+        stopCodeCountdown();
         showStatus('error', 'Could not reach the pairing service. Check your connection and try again.');
       } finally {
         button.disabled = false;
         button.textContent = 'Generate pairing code';
       }
     });
-    document.getElementById('copyBtn').addEventListener('click', async () => {
+    copyButton.addEventListener('click', async () => {
       if (!currentCode) return;
       try {
         await navigator.clipboard.writeText(currentCode);

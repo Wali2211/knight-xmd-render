@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { shouldClearAuthState } = require('../src/sessionCleanupPolicy');
 const { createPairingRateLimiter } = require('../src/pairingRateLimit');
+const { PAIRING_CODE_WINDOW_MS, isPairingCodeReusable } = require('../src/pairingCodePolicy');
 
 test('clears auth state after an unregistered pairing socket closes', () => {
   assert.equal(shouldClearAuthState({ ownsSocket: true, registered: false, statusCode: 408 }), true);
@@ -17,6 +18,20 @@ test('preserves registered auth after a transient close but clears a logged-out 
   const loggedOutCodes = [401, 440, 405];
   assert.equal(shouldClearAuthState({ ownsSocket: true, registered: true, statusCode: 408, loggedOutCodes }), false);
   assert.equal(shouldClearAuthState({ ownsSocket: true, registered: true, statusCode: 401, loggedOutCodes }), true);
+});
+
+test('reuses a pairing code for up to five minutes, but not at or after the expiry boundary', () => {
+  const issuedAt = 10_000;
+  assert.equal(PAIRING_CODE_WINDOW_MS, 300_000);
+  assert.equal(isPairingCodeReusable('ABCD1234', issuedAt, issuedAt), true);
+  assert.equal(isPairingCodeReusable('ABCD1234', issuedAt, issuedAt + PAIRING_CODE_WINDOW_MS - 1), true);
+  assert.equal(isPairingCodeReusable('ABCD1234', issuedAt, issuedAt + PAIRING_CODE_WINDOW_MS), false);
+});
+
+test('does not reuse a missing, empty, or future-dated pairing code', () => {
+  assert.equal(isPairingCodeReusable('', 10_000, 10_001), false);
+  assert.equal(isPairingCodeReusable(null, 10_000, 10_001), false);
+  assert.equal(isPairingCodeReusable('ABCD1234', 10_001, 10_000), false);
 });
 
 function invokeLimiter(limiter, ip) {
