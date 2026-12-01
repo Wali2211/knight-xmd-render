@@ -14,7 +14,7 @@ npm install
 npm start
 ```
 
-The pairing page is public and does not ask for an access key. Request a code only for your own WhatsApp number, including the country code, and enter it promptly under **Linked devices → Link with phone number**. The app keeps a pairing attempt open for up to five minutes and displays a countdown; WhatsApp controls the code's server-side validity and may reject or close it earlier. The backend reads the current WhatsApp Web revision from WhatsApp instead of relying on Baileys' bundled revision. Keep the one-time code private. `PAIRING_ACCESS_KEY` is still used to protect the legacy GET pairing endpoint, logout, and multi-device administration endpoints. Do not publish `.env`, `sessions/`, `database.json`, or generated authentication data.
+The pairing page is public and does not ask for an access key. Request a code only for your own WhatsApp number, including the country code, and enter it promptly under **Linked devices → Link with phone number**. The app keeps a pairing attempt open for up to five minutes and displays a countdown; WhatsApp controls the code's server-side validity and may reject or close it earlier. The backend reads the current WhatsApp Web revision from WhatsApp instead of relying on Baileys' bundled revision. The pinned Baileys pairing request now waits for WhatsApp's IQ response before showing a code as ready, instead of treating a sent request as accepted. This improves backend correctness but cannot guarantee WhatsApp will accept or complete linking. Keep the one-time code private. `PAIRING_ACCESS_KEY` is still used to protect the legacy GET pairing endpoint, logout, and multi-device administration endpoints. Do not publish `.env`, `sessions/`, `database.json`, or generated authentication data.
 
 ## Deploy on Render
 
@@ -46,7 +46,7 @@ A source-cited comparison of the linked Knight-xmd repository and current WhatsA
 
 ## Checks
 
-The automated regression suite passes 55/55 tests, including reaction-sticker commands, mocked `.play`/`.song`/`.video` command wiring, Anti-Bug cases, Baileys pairing-readiness and stale-session cleanup decisions, rate limiting for the keyless public form, five-minute pairing-window boundaries, and checks that logout remains protected and the live WhatsApp Web version is used. The pairing tests use fakes and source assertions; they do not prove an end-to-end WhatsApp account link. Run tests and JavaScript syntax checks with:
+The automated regression suite passes 56/56 tests, including reaction-sticker commands, mocked `.play`/`.song`/`.video` command wiring, Anti-Bug cases, the Baileys pairing IQ-acknowledgment patch, pairing readiness and stale-session cleanup decisions, rate limiting for the keyless public form, five-minute pairing-window boundaries, and checks that logout remains protected and the live WhatsApp Web version is used. The pairing tests use fakes and source assertions; they do not prove an end-to-end WhatsApp account link. Run tests and JavaScript syntax checks with:
 
 ```sh
 npm test
