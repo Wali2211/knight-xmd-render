@@ -15,8 +15,11 @@ const { handleMessage } = require('./handler');
 const { waitForPairingReady } = require('./pairingReadiness');
 const { shouldClearAuthState } = require('./sessionCleanupPolicy');
 const { PAIRING_CODE_WINDOW_MS, isPairingCodeReusable } = require('./pairingCodePolicy');
+const { reconnectDelayMs } = require('./reconnectPolicy');
 
 const activeSockets = {};
+const reconnectJobs = new Map();
+const reconnectAttempts = new Map();
 const sessionsDir = process.env.SESSION_DIR
   ? path.resolve(process.env.SESSION_DIR)
   : path.join(__dirname, '..', 'sessions');
@@ -66,6 +69,37 @@ function saveSessionSettings(clean, settings) {
 global.getSessionSettings = loadSessionSettings;
 global.saveSessionSettings = saveSessionSettings;
 
+function cancelReconnect(clean) {
+  const timer = reconnectJobs.get(clean);
+  if (timer) clearTimeout(timer);
+  reconnectJobs.delete(clean);
+  reconnectAttempts.delete(clean);
+}
+
+function scheduleReconnect(clean) {
+  if (reconnectJobs.has(clean)) return;
+  const attempt = (reconnectAttempts.get(clean) || 0) + 1;
+  reconnectAttempts.set(clean, attempt);
+  const delayMs = reconnectDelayMs(attempt);
+  const timer = setTimeout(async () => {
+    reconnectJobs.delete(clean);
+    if (activeSockets[clean]) return;
+    try {
+      const result = await startBot(clean);
+      if (!result?.success) {
+        console.log(`[KNIGHT] Reconnect attempt ${attempt} did not start; retrying with backoff.`);
+        scheduleReconnect(clean);
+      }
+    } catch (error) {
+      console.log(`[KNIGHT] Reconnect attempt ${attempt} failed (${error?.code || error?.name || 'Error'}); retrying with backoff.`);
+      scheduleReconnect(clean);
+    }
+  }, delayMs);
+  timer.unref?.();
+  reconnectJobs.set(clean, timer);
+  console.log(`[KNIGHT] Scheduled WhatsApp reconnect attempt ${attempt} in ${Math.ceil(delayMs / 1000)} seconds.`);
+}
+
 const startRequests = new Map();
 const pendingSessionCleanups = new Map();
 const WA_WEB_VERSION_CACHE_MS = 15 * 60 * 1000;
@@ -98,6 +132,7 @@ function getCurrentWaWebVersion() {
 }
 
 function clearSessionDirectory(clean, sessionPath) {
+  cancelReconnect(clean);
   const existingCleanup = pendingSessionCleanups.get(clean);
   if (existingCleanup) return existingCleanup;
 
@@ -123,7 +158,15 @@ function startBot(number) {
   }
   if (startRequests.has(clean)) return startRequests.get(clean);
 
-  const request = startBotInternal(clean);
+  const request = startBotInternal(clean).then((result) => {
+    if (!result?.success) {
+      try {
+        const creds = fs.readJsonSync(path.join(sessionsDir, clean, 'creds.json'));
+        if (creds.registered) scheduleReconnect(clean);
+      } catch {}
+    }
+    return result;
+  });
   startRequests.set(clean, request);
   const clearRequest = () => {
     if (startRequests.get(clean) === request) startRequests.delete(clean);
@@ -212,6 +255,7 @@ async function startBotInternal(clean) {
   sock.ev.on('connection.update', async (u) => {
     const { connection, lastDisconnect } = u;
     if (connection === 'open') {
+      cancelReconnect(clean);
       console.log(`✅ Knight XMD ONLINE | Prefix: ${sessionSettings.prefix}`);
       sock.pairingCode = null;
       sock.registered = true;
@@ -240,10 +284,7 @@ async function startBotInternal(clean) {
             : '[KNIGHT] Unregistered pairing session cleared; request a fresh code.');
         }
       } else if (ownsSocket && registered) {
-        console.log('[KNIGHT] Reconnecting the registered session in 10 seconds.');
-        setTimeout(() => {
-          if (!activeSockets[clean]) startBot(clean).catch(() => {});
-        }, 10000);
+        scheduleReconnect(clean);
       } else if (ownsSocket) {
         console.log('[KNIGHT] Stale socket ended; a newer session remains active.');
       }
@@ -315,4 +356,4 @@ async function startBotInternal(clean) {
   return { success: true, message: 'Bot connected / waiting', code: null };
 }
 
-module.exports = { startBot, activeSockets, sessionsDir, loadSessionSettings, saveSessionSettings, clearSessionDirectory };
+module.exports = { startBot, activeSockets, sessionsDir, loadSessionSettings, saveSessionSettings, clearSessionDirectory, scheduleReconnect, cancelReconnect };

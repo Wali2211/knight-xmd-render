@@ -38,3 +38,17 @@ test('anti-bug bounds traversal of large arrays before building an unbounded sta
   const payload = { message: { nodes: new Array(3000).fill('x') } };
   assert.match(messageBugReason(payload), /excessively complex/i);
 });
+
+test('anti-bug rejects very large text before code-point allocation and accepts the exact Unicode boundary', () => {
+  const tooLarge = 'x'.repeat(1_000_000);
+  assert.match(messageBugReason({ message: { conversation: tooLarge } }, tooLarge), /oversized text/i);
+  const exactBoundary = '🙂'.repeat(12000);
+  assert.equal(messageBugReason({ message: { conversation: exactBoundary } }, exactBoundary), null);
+  assert.match(messageBugReason({ message: { conversation: `${exactBoundary}🙂` } }, `${exactBoundary}🙂`), /oversized text/i);
+});
+
+test('anti-bug safely handles cyclic decoded message objects', () => {
+  const cyclic = { message: { conversation: 'ordinary text' } };
+  cyclic.message.loop = cyclic;
+  assert.equal(messageBugReason(cyclic), null);
+});

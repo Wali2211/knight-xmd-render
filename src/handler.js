@@ -165,29 +165,58 @@ function box(title, lines) {
   return `> ╭══〘 ${title} 〙══⊷❍\n> ┃✯╭──────────────\n${lines.map(line => `> ┃✯│ ${line}`).join('\n')}\n> ┃✯╰───────────────\n> ╰═══════════════════⊷❍`;
 }
 
-function getMessageText(message) {
-  const content = message?.message;
-  if (!content) return '';
-  if (content.buttonsResponseMessage?.selectedButtonId) {
-    return content.buttonsResponseMessage.selectedButtonId;
+const MESSAGE_WRAPPERS = ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension', 'documentWithCaptionMessage'];
+
+function unwrapMessageContent(content) {
+  let current = content || {};
+  for (let depth = 0; depth < 8; depth += 1) {
+    const wrapper = MESSAGE_WRAPPERS.find(key => current?.[key]?.message);
+    if (!wrapper) break;
+    current = current[wrapper].message;
   }
-  if (content.listResponseMessage?.singleSelectReply?.selectedRowId) {
-    return content.listResponseMessage.singleSelectReply.selectedRowId;
-  }
+  return current;
+}
+
+function getContentText(content) {
+  const value = unwrapMessageContent(content?.message || content);
+  if (value.buttonsResponseMessage?.selectedButtonId) return value.buttonsResponseMessage.selectedButtonId;
+  if (value.listResponseMessage?.singleSelectReply?.selectedRowId) return value.listResponseMessage.singleSelectReply.selectedRowId;
   const candidates = [
-    content.conversation,
-    content.extendedTextMessage?.text,
-    content.imageMessage?.caption,
-    content.videoMessage?.caption,
-    content.documentMessage?.caption,
-    content.viewOnceMessage?.message?.imageMessage?.caption,
-    content.viewOnceMessage?.message?.videoMessage?.caption,
-    content.viewOnceMessageV2?.message?.imageMessage?.caption,
-    content.viewOnceMessageV2?.message?.videoMessage?.caption,
-    content.ephemeralMessage?.message?.conversation,
-    content.ephemeralMessage?.message?.extendedTextMessage?.text
+    value.conversation,
+    value.extendedTextMessage?.text,
+    value.imageMessage?.caption,
+    value.videoMessage?.caption,
+    value.documentMessage?.caption
   ];
-  return candidates.find(value => typeof value === 'string') || '';
+  return candidates.find(text => typeof text === 'string') || '';
+}
+
+function getMessageText(message) {
+  return getContentText(message?.message);
+}
+
+function getContextInfo(message) {
+  let current = message?.message || {};
+  for (let depth = 0; depth < 8; depth += 1) {
+    for (const value of Object.values(current || {})) {
+      if (value?.contextInfo && typeof value.contextInfo === 'object') return value.contextInfo;
+    }
+    const wrapper = MESSAGE_WRAPPERS.find(key => current?.[key]?.message);
+    if (!wrapper) break;
+    current = current[wrapper].message;
+  }
+  return null;
+}
+
+function extractMessageContext(message) {
+  const contextInfo = getContextInfo(message);
+  return {
+    contextInfo,
+    mentionedJid: Array.isArray(contextInfo?.mentionedJid) ? contextInfo.mentionedJid : [],
+    quotedMessage: contextInfo?.quotedMessage || null,
+    quotedParticipant: contextInfo?.participant || null,
+    quotedText: getContentText(contextInfo?.quotedMessage || {})
+  };
 }
 
 async function handleMessage(sock, update, botNumber, sessionSettings) {
@@ -221,7 +250,8 @@ async function handleMessage(sock, update, botNumber, sessionSettings) {
     if (autoPlugin?.handleAuto) {
       try {
         await autoPlugin.handleAuto(sock, message, {
-          from, body, type: messageType, msg: message.message, isGroup, prefix: sessionPrefix
+          from, body, type: messageType, msg: message.message, isGroup, prefix: sessionPrefix,
+          sender, botNumber: botNum, botJid, botLid: sock.user?.lid
         });
       } catch (error) {
         console.error('[AUTO] Message handler failed:', error.message);
@@ -342,6 +372,17 @@ async function handleMessage(sock, update, botNumber, sessionSettings) {
     );
 
     if (!body) { saveSessionDB(botNum, sessionDB); global.db = prevGlobalDB; continue; }
+    if (!isButtonClick && autoPlugin?.handleAIReply) {
+      try {
+        await autoPlugin.handleAIReply(sock, message, {
+          from, sender, senderNum, botNumber: botNum, botJid, botLid: sock.user?.lid,
+          body, isGroup, prefix: sessionPrefix, sessionMode, isOwner,
+          ...extractMessageContext(message)
+        });
+      } catch (error) {
+        console.error('[AUTO AI] Message handler failed:', error.message);
+      }
+    }
     if (!isButtonClick && (!sessionPrefix || !body.startsWith(sessionPrefix))) { saveSessionDB(botNum, sessionDB); global.db = prevGlobalDB; continue; }
 
     let parts;
@@ -470,5 +511,5 @@ function setupHandlers(sock) {
 module.exports = {
   handleMessage, loadPlugins, setupAntiDelete, setupParticipantUpdates,
   setupHandlers, plugins: () => plugins, antiPlugin, autoPlugin,
-  loadSessionDB, saveSessionDB
+  loadSessionDB, saveSessionDB, getMessageText, getContextInfo, extractMessageContext, getContentText
 };

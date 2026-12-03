@@ -1,4 +1,4 @@
-// YouTube .play/.song/.video use local yt-dlp directly; no paid API key is required.
+// YouTube .play/.song/.video use the bundled yt-dlp executable when available.
 // Other platform commands use separate public endpoints or an explicitly authorized Cobalt instance.
 const axios = require('axios');
 const net = require('net');
@@ -35,11 +35,12 @@ function box(title, lines) {
   return [`⚔️ *${title}*`, '', ...lines.map(line => `• ${line}`), '', '_Knight XMD • Lord Knight_'].join('\n');
 }
 
-async function sendMedia(sock, from, m, buf, kind, caption, filename) {
+async function sendMedia(sock, from, m, buf, kind, caption, filename, mediaExt = 'mp3', mediaMime = 'audio/mpeg') {
   const name = (filename || 'KnightXMD').replace(/[^a-zA-Z0-9 _.-]/g, '').slice(0, 50) || 'KnightXMD';
   if (kind === 'audio') {
-    if (buf.length > 16 * 1024 * 1024) return sock.sendMessage(from, { document: buf, fileName: name + '.mp3', mimetype: 'audio/mpeg', caption }, { quoted: m });
-    return sock.sendMessage(from, { audio: buf, mimetype: 'audio/mpeg', ptt: false, fileName: name + '.mp3' }, { quoted: m });
+    const ext = /^[a-z0-9]{1,8}$/i.test(mediaExt) ? mediaExt.toLowerCase() : 'mp3';
+    if (buf.length > 16 * 1024 * 1024) return sock.sendMessage(from, { document: buf, fileName: `${name}.${ext}`, mimetype: mediaMime, caption }, { quoted: m });
+    return sock.sendMessage(from, { audio: buf, mimetype: mediaMime, ptt: false, fileName: `${name}.${ext}` }, { quoted: m });
   }
   if (kind === 'image') return sock.sendMessage(from, { image: buf, caption }, { quoted: m });
   if (buf.length > 16 * 1024 * 1024) return sock.sendMessage(from, { document: buf, fileName: name + '.mp4', mimetype: 'video/mp4', caption }, { quoted: m });
@@ -90,9 +91,9 @@ module.exports = [
     run: async ({ sock, from, m, reply, text }) => {
       if (!text) return reply('Usage: .play <song name or YouTube link>');
       await safeRun(reply, async () => {
-        await reply('🎵 Searching YouTube and downloading audio directly with yt-dlp (no paid API key)...');
+        await reply('🎵 Looking for a public YouTube audio stream…');
         const result = await youtube.downloadYouTube(text, 'audio');
-        await sendMedia(sock, from, m, result.buffer, 'audio', '', result.title);
+        await sendMedia(sock, from, m, result.buffer, 'audio', '', result.title, result.ext, result.mimetype);
       });
     }
   },
@@ -101,7 +102,7 @@ module.exports = [
     run: async ({ sock, from, m, reply, text }) => {
       if (!text) return reply('Usage: .video <video name or YouTube link>');
       await safeRun(reply, async () => {
-        await reply('🎬 Searching YouTube and downloading video directly with yt-dlp (no paid API key)...');
+        await reply('🎬 Looking for a public YouTube video…');
         const result = await youtube.downloadYouTube(text, 'video');
         await sendMedia(sock, from, m, result.buffer, 'video', box('🎬 DOWNLOADED', [result.title, 'By Knight XMD']), result.title);
       });

@@ -99,3 +99,44 @@ test('Anti-Bug cannot be enabled when the bot is not a group admin', async () =>
   assert.equal(global.db.anti[group].antibug, false);
   assert.match(replies[0], /Make Knight XMD a group admin/i);
 });
+
+
+test('Anti-Bug still blocks malformed payloads from admins and owners', async () => {
+  global.db = { anti: { [group]: { antibug: true } } };
+  global.dbSave = () => {};
+  global.bugWarningMap = new Map();
+  const text = 'x'.repeat(12001);
+  const message = {
+    key: { id: 'admin-large-message', remoteJid: group, participant: '2342222222222@s.whatsapp.net' },
+    message: { conversation: text }
+  };
+  const sent = [];
+  const blocked = await antiCommands.handleAnti({ sendMessage: async (...args) => sent.push(args) }, message, {
+    from: group, sender: message.key.participant, senderNum: '2342222222222',
+    isGroup: true, isOwner: true, isAdmin: true, isBotAdmin: true,
+    body: text, type: 'conversation', msg: message.message
+  });
+  assert.equal(blocked, true);
+  assert.ok(sent.some(([, content]) => content.delete));
+});
+
+test('Anti-Bug permits only the current group’s valid invite URL', async () => {
+  global.db = { anti: { [group]: { antibug: true } } };
+  global.dbSave = () => {};
+  const text = 'Join https://chat.whatsapp.com/owncode';
+  const message = {
+    key: { id: 'own-group-link', remoteJid: group, participant: '2342222222222@s.whatsapp.net' },
+    message: { conversation: text }
+  };
+  const sent = [];
+  const blocked = await antiCommands.handleAnti({
+    sendMessage: async (...args) => sent.push(args),
+    groupInviteCode: async () => 'owncode'
+  }, message, {
+    from: group, sender: message.key.participant, senderNum: '2342222222222',
+    isGroup: true, isOwner: true, isAdmin: true, isBotAdmin: true,
+    body: text, type: 'conversation', msg: message.message
+  });
+  assert.equal(blocked, false);
+  assert.equal(sent.length, 0);
+});

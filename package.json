@@ -31,7 +31,8 @@
     "sharp": "^0.33.5",
     "uuid": "^11.0.3",
     "wa-sticker-formatter": "^4.4.3",
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "youtube-dl-exec": "3.1.20"
   },
   "engines": {
     "node": "22.x"

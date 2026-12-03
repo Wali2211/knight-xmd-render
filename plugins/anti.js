@@ -85,6 +85,19 @@ async function getRealNum(sock, from, senderJid) {
   } catch { return clean(senderJid); }
 }
 
+async function isOnlyOwnGroupInvite(sock, from, body) {
+  const normalized = String(body || '').normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '');
+  if (/whatsapp\.com\/channel\//i.test(normalized)) return false;
+  const codes = [...normalized.matchAll(/chat\.whatsapp\.com\/([a-z0-9]+)/gi)].map(match => match[1]);
+  if (!codes.length) return false;
+  try {
+    const ownCode = await sock.groupInviteCode(from);
+    return Boolean(ownCode && codes.every(code => code === ownCode));
+  } catch {
+    return false;
+  }
+}
+
 // FIX 1: ctx fit be undefined - derive everything from m if handler no pass ctx
 async function handleAnti(sock, m, ctx = {}) {
   try {
@@ -113,7 +126,6 @@ async function handleAnti(sock, m, ctx = {}) {
       } catch { if (!senderNum) senderNum = clean(sender); }
     }
     if (isOwner === undefined) isOwner = false;
-    if (isOwner || isAdmin) return false;
     const anti = getAnti(from);
     if (!body && type !== 'stickerMessage' && type !== 'imageMessage' && type !== 'videoMessage' && !anti.antibug) return false;
     const hasAny = Object.keys(anti).some(k => k.startsWith('anti') && anti[k] === true);
@@ -124,7 +136,8 @@ async function handleAnti(sock, m, ctx = {}) {
 
     // ANTI-BUG: conservative checks only; ordinary stickers and contact cards remain allowed.
     if (anti.antibug) {
-      const reason = messageBugReason(m, body);
+      let reason = messageBugReason(m, body);
+      if (reason === 'WhatsApp group/channel invite link' && await isOnlyOwnGroupInvite(sock, from, body)) reason = null;
       if (reason) {
         let deleted = false;
         try { await sock.sendMessage(from, { delete: m.key }); deleted = true; } catch {}
@@ -142,6 +155,9 @@ async function handleAnti(sock, m, ctx = {}) {
         return true;
       }
     }
+
+    // Keep structural checks active for admins/owners, but skip other moderation rules.
+    if (isOwner || isAdmin) return false;
 
     // 1. ANTI-STICKER
     if (anti.antisticker && type === 'stickerMessage') {

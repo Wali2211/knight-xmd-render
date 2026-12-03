@@ -6,24 +6,29 @@ const sections = [
   ['OWNER', ['menu', 'menu2', 'ping', 'alive', 'owner', 'runtime', 'botinfo', 'restart', 'shutdown', 'setprefix', 'setname', 'setbio']],
   ['GROUP MODERATION', ['kick @tag', 'warn @tag', 'warnings @tag', 'mute @tag', 'mutegc', 'unmutegc', 'accept all', 'delete']],
   ['ANTI & SAFETY', ['antibug on/off', 'antilink on/off', 'antibot on/off', 'antispam on/off', 'antiflood on/off', 'antitag on/off', 'antidelete on/off', 'antistatus']],
-  ['DOWNLOADS', ['play <song> (yt-dlp, no paid API key)', 'song <name or YouTube URL>', 'video <name or YouTube URL> (yt-dlp)', 'tiktok <URL>', 'instagram <URL>', 'facebook <URL>', 'mediafire <URL>']],
+  ['DOWNLOADS', ['play <song name or YouTube link>', 'video <YouTube link>']],
   ['GROUP TOOLS', ['groupinfo', 'grouplink', 'open', 'close', 'tagall', 'hidetag', 'listmembers', 'admins']],
   ['LOCATION (OPT-IN)', ['track @member (request a one-time location share; no lookup by number)']],
-  ['AI, STICKERS & FUN', ['ai <question>', 'sticker', 'toimg', 'take', 'attp', 'smeme', 'joke', 'quote', 'meme']]
+  ['AI, STICKERS & FUN', ['ai <question>', 'spam <1-100> <message>', 'sticker', 'toimg', 'take', 'attp', 'smeme', 'joke', 'quote', 'meme']]
 ];
 
 function menuText(prefix, mode) {
-  const content = sections.map(([name, commands]) =>
-    `*${name}*\n${commands.map(command => `  • ${prefix}${command}`).join('\n')}`
-  ).join('\n\n');
+  const lines = [
+    `👑 Owner: *${config.creatorName}*`,
+    `🌐 Mode: *${mode || config.mode}*`,
+    '',
+    ...sections.flatMap(([name, commands]) => [
+      `┣━━〔 ${name} 〕`,
+      ...commands.map(command => `┃ ✦ ${prefix}${command}`),
+      '┃'
+    ]),
+    `_Use ${prefix} before a command. Some group tools need admin rights._`
+  ];
   return [
-    `⚔️ *${config.botName} — COMMAND GUIDE*`,
-    `👑 Owner: *${config.creatorName}*  •  🌐 Mode: ${mode || config.mode}`,
-    '',
-    content,
-    '',
-    `_Use ${prefix} before each command. Some group tools require admin rights._`,
-    '— *Lord Knight*'
+    `╭━━〔 ✧･ﾟ ${config.botName} ﾟ･✧ 〕━━╮`,
+    '┃ *AURA COMMAND GUIDE*',
+    ...lines.map(line => line ? `┃ ${line}` : '┃'),
+    '╰━━〔 ✦ A U R A ✦ 〕━━╯'
   ].join('\n');
 }
 
@@ -41,3 +46,6 @@ module.exports = [
     }
   }
 ];
+
+module.exports.menuText = menuText;
+module.exports.sections = sections;

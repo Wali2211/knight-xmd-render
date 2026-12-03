@@ -24,11 +24,15 @@ function tooManyDigits(value, limit = 40) {
 
 function messageBugReason(message, body = '') {
   const text = String(body || '');
-  if (Array.from(text).length > MAX_TEXT_CODEPOINTS) return 'oversized text payload';
+  // A Unicode code point needs at most two UTF-16 code units. Reject a
+  // definitely oversized string before allocating an Array from its contents.
+  if (text.length > MAX_TEXT_CODEPOINTS * 2) return 'oversized text payload';
+  const codePointCount = Array.from(text).length;
+  if (codePointCount > MAX_TEXT_CODEPOINTS) return 'oversized text payload';
   const normalizedText = text.normalize('NFKC').replace(CONTROL_OR_BIDI, '');
   if (INVITE_LINK.test(normalizedText)) return 'WhatsApp group/channel invite link';
   const controls = text.match(CONTROL_OR_BIDI);
-  if (controls && controls.length > 40 && controls.length / Math.max(1, Array.from(text).length) > 0.12) {
+  if (controls && controls.length > 40 && controls.length / Math.max(1, codePointCount) > 0.12) {
     return 'excessive invisible/control characters';
   }
 

@@ -9,8 +9,8 @@ const categories = {
   ANTI: ['antibug on/off', 'antilink', 'antibot', 'antispam', 'antiflood', 'antitag', 'antidelete', 'antibadword', 'antisticker', 'antifake', 'antipromote', 'antistatus', 'antiall', 'antioff'],
   MODERATION: ['kick', 'add', 'promote', 'demote', 'warn', 'warnings', 'resetwarn', 'mute @tag', 'mutegc', 'unmutegc', 'delete', 'accept all', 'track @member (consent only)'],
   GROUP: ['groupinfo', 'grouplink', 'setname', 'setdesc', 'open', 'close', 'tagall', 'hidetag', 'listmembers', 'admins'],
-  DOWNLOADER: ['play', 'song', 'video (direct YouTube via yt-dlp)', 'tiktok', 'instagram', 'facebook', 'mediafire', 'apk', 'pinterest', 'github'],
-  TOOLS: ['ai', 'weather', 'translate', 'calculate', 'shorturl'],
+  DOWNLOADER: ['play <song name or YouTube link>', 'video <YouTube link>'],
+  TOOLS: ['ai', 'weather', 'translate', 'calculate', 'shorturl', 'spam <1-100> <message>'],
   STICKER: ['sticker', 'toimg', 'take', 'attp', 'smeme'],
   FUN: ['joke', 'quote', 'meme', 'truth', 'dare']
 };
@@ -23,27 +23,35 @@ function uptime() {
   return days ? `${days}d ${hours}h ${minutes}m` : `${hours}h ${minutes}m ${seconds % 60}s`;
 }
 
+function framed(title, lines) {
+  return [
+    `╭━━〔 ✧･ﾟ ${title} ﾟ･✧ 〕━━╮`,
+    ...lines.map(line => line ? `┃ ${line}` : '┃'),
+    '╰━━〔 ✦ A U R A ✦ 〕━━╯'
+  ].join('\n');
+}
+
 function formatMainMenu(prefix, mode) {
   const total = Object.values(categories).reduce((n, cmds) => n + cmds.length, 0);
-  return [
-    `⚔️ *${config.botName}*`,
-    '_Fast, reliable tools for your WhatsApp groups and chats._',
+  const lines = [
+    `*${config.botName}*`,
+    '_Tools for your WhatsApp chats and groups._',
     '',
     `👑 Owner: *${config.creatorName}*`,
-    `⌨️ Prefix: *${prefix}*  •  🌐 Mode: ${mode}`,
-    `⏱️ Uptime: ${uptime()}  •  📚 Commands: ${total}`,
+    `⌨️ Prefix: *${prefix}*  ·  🌐 ${mode}`,
+    `⏱️ ${uptime()}  ·  📚 ${total} commands`,
     '',
-    '*QUICK START*',
-    `  ${prefix}menu2  — browse all commands`,
-    `  ${prefix}ping   — check the bot`,
-    `  ${prefix}owner  — contact the owner`,
+    '┏━〔 QUICK START 〕━━━━━━',
+    `✦ ${prefix}menu2  ·  command guide`,
+    `✦ ${prefix}ping  ·  bot status`,
+    `✦ ${prefix}owner  ·  contact`,
     '',
-    '*COMMAND GROUPS*',
-    ...Object.entries(categories).map(([name, cmds]) => `  • ${name} (${cmds.length})`),
+    '┏━〔 COMMAND GROUPS 〕━━━',
+    ...Object.entries(categories).map(([name, cmds]) => `✧ ${name}  ·  ${cmds.length}`),
     '',
-    '_Choose a command from the list or send .menu2._',
-    '— *Knight XMD*'
-  ].join('\n');
+    `_Use ${prefix}menu2 to browse commands._`
+  ];
+  return framed('KNIGHT XMD', lines);
 }
 
 module.exports = [
@@ -62,7 +70,8 @@ module.exports = [
   {
     command: ['menulist'],
     run: async ({ reply, prefix }) => {
-      await reply(`⚔️ *${config.botName} — COMMAND GROUPS*\n\n${Object.entries(categories).map(([name, cmds]) => `• *${name}* — ${cmds.length} commands`).join('\n')}\n\nUse ${prefix}menucategory <name> to open a group.`);
+      const lines = Object.entries(categories).map(([name, cmds]) => `✧ ${name}  ·  ${cmds.length} commands`);
+      await reply(`${framed('COMMAND GROUPS', lines)}\n\nUse ${prefix}menucategory <name>.`);
     }
   },
   {
@@ -71,8 +80,12 @@ module.exports = [
       const name = (args || []).join(' ').trim().toUpperCase();
       const commands = categories[name];
       if (!commands) return reply(`Category not found. Use ${prefix}menulist.`);
-      const lines = commands.map(command => `• ${prefix}${command}`);
-      await reply(`⚔️ *${name} COMMANDS*\n\n${lines.join('\n')}\n\n_Knight XMD • Lord Knight_`);
+      const lines = commands.map(command => `✦ ${prefix}${command}`);
+      await reply(framed(`${name} COMMANDS`, lines));
     }
   }
 ];
+
+module.exports.formatMainMenu = formatMainMenu;
+module.exports.categories = categories;
+module.exports.framed = framed;
