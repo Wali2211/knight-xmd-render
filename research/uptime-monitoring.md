@@ -21,13 +21,17 @@ Suggested monitor:
 - Expected response: HTTP 2xx
 - Alert contact: the account owner's preferred notification method
 
-The account must be signed in and the alert contact selected. No UptimeRobot, Better Stack, or Cron-job.org monitor has been created in this task; setup has not been confirmed by an external monitor service.
+An UptimeRobot HTTP monitor for `https://knight-xmd-jln5.onrender.com/health` was created in the account on 2026-12-03. UptimeRobot's onboarding confirmed that it will check the endpoint every five minutes; immediately after creation it displayed `Preparing monitor`, so initial status history was not yet available. This monitor can help reduce Free-service idling but does not guarantee WhatsApp session continuity or ten-day uptime.
 
 ## What the service logs showed on 2026-12-03
 
 Render logs show the bot issued a pairing code at 04:50:46 UTC, received a WhatsApp connection close with status `515` at 04:51:19 UTC, scheduled a reconnect, and was online at 04:51:31 UTC. It processed WhatsApp commands through 05:04 UTC. A later Render app instance started at 18:04 UTC after the service had been idle for hours; the captured log excerpt shows process startup but no bot restoration messages. That sequence confirms an expected reconnect after `515` and a later Render instance start; it does **not** establish an exact seven-minute WhatsApp disconnect or prove a ten-day paired session.
 
 A direct request to `/health` later returned HTTP 200 after Render started the service. That confirms the HTTP endpoint answered, not that the WhatsApp socket was authenticated. The service configuration also currently has no explicit Render HTTP health-check path, although `/health` is implemented by the app and is configured in the repository's Blueprint.
+
+## Commit and Render status after changes on 2026-12-03
+
+The source, tests, and documentation were committed and pushed to GitHub `main` as `31f568a` (`Improve menus, downloader, and connection reliability`). Render service metadata reports auto-deploy enabled on `main`, but its deployment list continued to show the earlier commit `31fb985` as live, and the Render build-log query for 18:16–18:50 UTC returned no build entries. Application logs at 18:49 UTC show `npm start` and `[PLUGINS] Loaded 186 commands from 26 files`; local tests for the updated code loaded 187 commands from 27 files. The `/health` endpoint returned HTTP 200, but that response and the application restart do not prove the new source was deployed. The update is therefore **not confirmed live**; the GitHub-to-Render auto-deploy path needs investigation. No manual deploy was triggered.
 
 ## yt-dlp JavaScript runtime
 
