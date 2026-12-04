@@ -11,3 +11,4 @@ creds.json
 *.log
 npm-debug.log*
 .DS_Store
+.runtime/

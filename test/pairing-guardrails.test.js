@@ -18,6 +18,7 @@ test('preserves registered auth after a transient close but clears a logged-out 
   const loggedOutCodes = [401, 440, 405];
   assert.equal(shouldClearAuthState({ ownsSocket: true, registered: true, statusCode: 408, loggedOutCodes }), false);
   assert.equal(shouldClearAuthState({ ownsSocket: true, registered: true, statusCode: 401, loggedOutCodes }), true);
+  assert.equal(shouldClearAuthState({ ownsSocket: true, registered: true, statusCode: '401', loggedOutCodes }), true);
 });
 
 test('reuses a pairing code for up to five minutes, but not at or after the expiry boundary', () => {

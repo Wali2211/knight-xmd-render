@@ -118,7 +118,7 @@ const JOKES_FALLBACK = [
 module.exports = [
   // ========== JOKE - REAL API + FALLBACK ==========
   {
-    command: ['joke'],
+    command: ['joke', 'jokes'],
     run: async ({ reply }) => {
       try {
         const { data } = await axios.get('https://official-joke-api.appspot.com/random_joke', { timeout: 10000 });

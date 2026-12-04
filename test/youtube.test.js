@@ -31,7 +31,7 @@ test('bundled yt-dlp is preferred and an explicit YTDLP_BIN remains supported', 
   const old = process.env.YTDLP_BIN;
   try {
     delete process.env.YTDLP_BIN;
-    assert.match(resolveBinary(), /node_modules[\\/]youtube-dl-exec[\\/]bin[\\/]yt-dlp$|^yt-dlp$/);
+    assert.match(resolveBinary(), /[\\/]\.runtime[\\/]yt-dlp$|^yt-dlp$/);
     process.env.YTDLP_BIN = '/custom/yt-dlp';
     assert.equal(resolveBinary(), '/custom/yt-dlp');
   } finally {

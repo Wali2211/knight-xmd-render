@@ -16,10 +16,12 @@ const { waitForPairingReady } = require('./pairingReadiness');
 const { shouldClearAuthState } = require('./sessionCleanupPolicy');
 const { PAIRING_CODE_WINDOW_MS, isPairingCodeReusable } = require('./pairingCodePolicy');
 const { reconnectDelayMs } = require('./reconnectPolicy');
+const { createCredentialSaveQueue } = require('./credentialSaveQueue');
 
 const activeSockets = {};
 const reconnectJobs = new Map();
 const reconnectAttempts = new Map();
+const credentialSaveQueue = createCredentialSaveQueue();
 const sessionsDir = process.env.SESSION_DIR
   ? path.resolve(process.env.SESSION_DIR)
   : path.join(__dirname, '..', 'sessions');
@@ -138,7 +140,10 @@ function clearSessionDirectory(clean, sessionPath) {
 
   let cleanupPromise;
   cleanupPromise = Promise.resolve()
-    .then(() => fs.remove(sessionPath))
+    .then(async () => {
+      await credentialSaveQueue.drain(clean);
+      await fs.remove(sessionPath);
+    })
     .then(() => true)
     .catch((error) => {
       console.error('[AUTH] Failed to clear stale session directory:', error?.code || error?.name || 'Error');
@@ -149,6 +154,32 @@ function clearSessionDirectory(clean, sessionPath) {
     });
   pendingSessionCleanups.set(clean, cleanupPromise);
   return cleanupPromise;
+}
+
+async function logoutSession(number) {
+  const clean = String(number).replace(/[^0-9]/g, '');
+  if (clean.length < 7 || clean.length > 15) throw new Error('Use a valid phone number with country code.');
+  cancelReconnect(clean);
+  const sock = activeSockets[clean];
+  if (sock && activeSockets[clean] === sock) delete activeSockets[clean];
+
+  if (sock) {
+    let timer;
+    try {
+      const logoutAttempt = Promise.resolve().then(() => sock.logout()).catch(() => {});
+      await Promise.race([
+        logoutAttempt,
+        new Promise(resolve => {
+          timer = setTimeout(resolve, 3000);
+          timer.unref?.();
+        })
+      ]);
+    } catch {}
+    finally { if (timer) clearTimeout(timer); }
+    try { sock.end(); } catch {}
+  }
+
+  return clearSessionDirectory(clean, path.join(sessionsDir, clean));
 }
 
 function startBot(number) {
@@ -247,7 +278,10 @@ async function startBotInternal(clean) {
   sock.ev.on('creds.update', (...args) => {
     if (activeSockets[clean] !== sock) return;
     sock.registered = Boolean(state.creds.registered);
-    Promise.resolve(saveCreds(...args)).catch((error) => {
+    credentialSaveQueue.enqueue(clean, () => {
+      if (activeSockets[clean] !== sock) return;
+      return saveCreds(...args);
+    }).catch((error) => {
       console.error('[AUTH] Failed to save session credentials:', error?.code || error?.name || 'Error');
     });
   });
@@ -356,4 +390,4 @@ async function startBotInternal(clean) {
   return { success: true, message: 'Bot connected / waiting', code: null };
 }
 
-module.exports = { startBot, activeSockets, sessionsDir, loadSessionSettings, saveSessionSettings, clearSessionDirectory, scheduleReconnect, cancelReconnect };
+module.exports = { startBot, activeSockets, sessionsDir, loadSessionSettings, saveSessionSettings, clearSessionDirectory, logoutSession, scheduleReconnect, cancelReconnect };

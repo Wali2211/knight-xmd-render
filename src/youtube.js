@@ -37,7 +37,7 @@ function normalizeInput(input) {
 function resolveBinary(override) {
   const configured = override || process.env.YTDLP_BIN;
   if (configured) return configured;
-  const bundled = path.resolve(__dirname, '../node_modules/youtube-dl-exec/bin/yt-dlp');
+  const bundled = path.resolve(__dirname, '../.runtime', process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
   return fsSync.existsSync(bundled) ? bundled : 'yt-dlp';
 }
 

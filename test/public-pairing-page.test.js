@@ -21,6 +21,7 @@ test('main POST pairing endpoint is public and rate-limited while logout remains
   assert.doesNotMatch(pairRoute, /requirePairingAccess/);
   assert.match(server, /maxRequests:\s*5/);
   assert.match(server, /app\.post\('\/api\/logout',\s*requirePairingAccess/);
+  assert.match(server, /const cleared = await logoutSession\(clean\)/);
 });
 
 test('pairing uses the live WhatsApp Web version and a five-minute QR-reference timeout', () => {

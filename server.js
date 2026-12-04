@@ -3,7 +3,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs-extra');
 const config = require('./config');
-const { startBot, activeSockets, sessionsDir, clearSessionDirectory } = require('./src/connection');
+const { startBot, activeSockets, sessionsDir, logoutSession } = require('./src/connection');
 const devicesApi = require('./src/devicesApi'); // <-- 20 DEVICES - NEW
 const { requirePairingAccess } = require('./src/pairingAuth');
 const { createPairingRateLimiter } = require('./src/pairingRateLimit');
@@ -75,13 +75,7 @@ app.post('/api/logout', requirePairingAccess, async (req, res) => {
   try {
     const clean = String(req.body?.number || '').replace(/[^0-9]/g, '');
     if (!clean) return res.status(400).json({ success: false, message: 'Number required.' });
-    const sock = activeSockets[clean];
-    if (sock) {
-      try { await sock.logout(); } catch {}
-      try { sock.end(); } catch {}
-      delete activeSockets[clean];
-    }
-    const cleared = await clearSessionDirectory(clean, path.join(sessionsDir, clean));
+    const cleared = await logoutSession(clean);
     if (!cleared) return res.status(500).json({ success: false, message: 'Could not clear the WhatsApp session. Try again later.' });
     res.json({ success: true, message: 'Logged out, session cleared. Get new code now.' });
   } catch (e) { res.json({ success: false, message: e.message }); }

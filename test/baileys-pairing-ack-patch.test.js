@@ -12,7 +12,7 @@ const patchPath = path.join(root, 'patches', '@whiskeysockets+baileys+6.7.24.pat
 
 test('Baileys pairing code is returned only after the server IQ acknowledgement', () => {
   assert.equal(packageJson.dependencies['@whiskeysockets/baileys'], '6.7.24');
-  assert.equal(packageJson.scripts.postinstall, 'patch-package');
+  assert.match(packageJson.scripts.postinstall, /^patch-package\b/);
   assert.equal(fs.existsSync(patchPath), true);
 
   const socketSource = fs.readFileSync(socketPath, 'utf8');

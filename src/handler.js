@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const config = require('../config');
+const { shouldProcessUpsert, isDuplicateMessage } = require('./messageDeduplication');
 
 if (!global.db) global.db = {};
 if (!Array.isArray(global.db.banned)) global.db.banned = [];
@@ -220,8 +221,10 @@ function extractMessageContext(message) {
 }
 
 async function handleMessage(sock, update, botNumber, sessionSettings) {
+  if (!shouldProcessUpsert(update)) return;
   for (const message of update?.messages || []) {
     if (!message?.message || !message.key?.remoteJid) continue;
+    if (isDuplicateMessage(sock, message)) continue;
 
     const from = message.key.remoteJid;
     const isGroup = from.endsWith('@g.us');
