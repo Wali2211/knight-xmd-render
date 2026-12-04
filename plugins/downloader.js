@@ -3,6 +3,7 @@
 const axios = require('axios');
 const net = require('net');
 const youtube = require('../src/youtube');
+const { searchInternetArchiveAudio } = require('../src/internet-archive-audio');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36';
 const SIP = 'https://api.siputzx.my.id/api';
@@ -92,8 +93,29 @@ module.exports = [
       if (!text) return reply('Usage: .play <song name or YouTube link>');
       await safeRun(reply, async () => {
         await reply('🎵 Looking for a public YouTube audio stream…');
-        const result = await youtube.downloadYouTube(text, 'audio');
-        await sendMedia(sock, from, m, result.buffer, 'audio', '', result.title, result.ext, result.mimetype);
+        try {
+          const result = await youtube.downloadYouTube(text, 'audio');
+          await sendMedia(sock, from, m, result.buffer, 'audio', '', result.title, result.ext, result.mimetype);
+        } catch (youtubeError) {
+          const youtubeMessage = String(youtubeError?.message || '');
+          const youtubeFailure = /bot[- ]check|sign[- ]in|verify/i.test(youtubeMessage)
+            ? 'YouTube sign-in/bot-check blocked this server; no bypass will be attempted.'
+            : 'YouTube did not return a usable audio stream.';
+          await reply(`${youtubeFailure} Checking for a separate openly licensed Internet Archive item…`);
+          let result;
+          try { result = await searchInternetArchiveAudio(text); }
+          catch (error) {
+            throw new Error(`${youtubeFailure} No usable audio source was found; the rights-filtered fallback failed: ${error.message}`);
+          }
+          await sendMedia(sock, from, m, result.buffer, 'audio', '', result.title, result.ext, result.mimetype);
+          await reply(box('🎶 OPEN AUDIO SOURCE', [
+            result.title,
+            `Creator: ${result.creator}`,
+            `Uploader-declared license: ${result.license} (not independently verified)`,
+            `Source: ${result.sourceUrl}`,
+            `License: ${result.licenseUrl}`
+          ]));
+        }
       });
     }
   },

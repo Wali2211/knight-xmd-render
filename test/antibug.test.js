@@ -52,3 +52,15 @@ test('anti-bug safely handles cyclic decoded message objects', () => {
   cyclic.message.loop = cyclic;
   assert.equal(messageBugReason(cyclic), null);
 });
+
+test('anti-bug bounds scans of oversized nested strings and still checks bounded nested links', () => {
+  const oversizedNested = { message: { metadata: 'x'.repeat(1_000_000) } };
+  assert.equal(messageBugReason(oversizedNested), null);
+  const nestedInvite = { message: { metadata: 'chat.whatsapp.com/example' } };
+  assert.match(messageBugReason(nestedInvite), /invite link/i);
+});
+
+test('anti-bug accepts ordinary nested sticker and contact data within conservative bounds', () => {
+  const ordinary = { message: { stickerMessage: { mimetype: 'image/webp', fileLength: 120000, width: 512, height: 512 }, contactMessage: { displayName: 'Local Shop', vcard: 'TEL;CELL:+2348000000000' } } };
+  assert.equal(messageBugReason(ordinary), null);
+});

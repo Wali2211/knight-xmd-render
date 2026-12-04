@@ -9,7 +9,7 @@ const categories = {
   ANTI: ['antibug on/off', 'antilink', 'antibot', 'antispam', 'antiflood', 'antitag', 'antidelete', 'antibadword', 'antisticker', 'antifake', 'antipromote', 'antistatus', 'antiall', 'antioff'],
   MODERATION: ['kick', 'add', 'promote', 'demote', 'warn', 'warnings', 'resetwarn', 'mute @tag', 'mutegc', 'unmutegc', 'delete', 'accept all', 'track @member (consent only)'],
   GROUP: ['groupinfo', 'grouplink', 'setname', 'setdesc', 'open', 'close', 'tagall', 'hidetag', 'listmembers', 'admins'],
-  DOWNLOADER: ['play <song name or YouTube link>', 'video <YouTube link>'],
+  DOWNLOADER: ['play <song name or YouTube link>', 'song (alias of play)', 'video <YouTube link>'],
   TOOLS: ['ai', 'weather', 'translate', 'calculate', 'shorturl', 'spam <1-100> <message>'],
   STICKER: ['sticker', 'toimg', 'take', 'attp', 'smeme'],
   FUN: ['joke', 'quote', 'meme', 'truth', 'dare']
@@ -25,53 +25,70 @@ function uptime() {
 
 function framed(title, lines) {
   return [
-    `╭━━〔 ✧･ﾟ ${title} ﾟ･✧ 〕━━╮`,
+    '╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮',
+    `┃       ⚔️ 𝑲𝑵𝑰𝑮𝑯𝑻 𝑿𝑴𝑫 ⚔️       ┃`,
+    `┃          ◈ ${title} ◈          ┃`,
+    '╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯',
     ...lines.map(line => line ? `┃ ${line}` : '┃'),
-    '╰━━〔 ✦ A U R A ✦ 〕━━╯'
+    '╭┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈╮',
+    '┊  ⦿ 𝐄𝐍𝐃 𝐎𝐅 𝐂𝐎𝐌𝐌𝐀𝐍𝐃 𝐈𝐍𝐃𝐄𝐗 ⦿',
+    '╰┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈╯'
   ].join('\n');
 }
 
 function formatMainMenu(prefix, mode) {
   const total = Object.values(categories).reduce((n, cmds) => n + cmds.length, 0);
   const lines = [
-    `*${config.botName}*`,
-    '_Tools for your WhatsApp chats and groups._',
+    '╭━━〔 👑 𝐒𝐘𝐒𝐓𝐄𝐌 𝐎𝐖𝐍𝐄𝐑 〕━━╮',
+    `│ ${config.creatorName}`,
+    `│ 🌐 MODE • ${(mode || config.mode).toUpperCase()}`,
+    `│ ⚡ STATUS • ONLINE`,
+    '╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯',
     '',
     `👑 Owner: *${config.creatorName}*`,
-    `⌨️ Prefix: *${prefix}*  ·  🌐 ${mode}`,
+    `⌨️ Prefix: *${prefix}*  ·  🌐 ${(mode || config.mode).toUpperCase()}`,
     `⏱️ ${uptime()}  ·  📚 ${total} commands`,
     '',
-    '┏━〔 QUICK START 〕━━━━━━',
-    `✦ ${prefix}menu2  ·  command guide`,
-    `✦ ${prefix}ping  ·  bot status`,
-    `✦ ${prefix}owner  ·  contact`,
+    '╭┈┈┈┈〔 ◈ 𝐌𝐀𝐈𝐍 𝐈𝐍𝐃𝐄𝐗 〕',
+    '┊',
+    `┊  ◈ ${prefix}menu2  ·  command guide`,
+    `┊  ◈ ${prefix}ping  ·  bot status`,
+    `┊  ◈ ${prefix}owner  ·  contact`,
+    '╰┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈',
     '',
-    '┏━〔 COMMAND GROUPS 〕━━━',
-    ...Object.entries(categories).map(([name, cmds]) => `✧ ${name}  ·  ${cmds.length}`),
+    '╭┈┈┈┈〔 ◈ 𝐂𝐎𝐌𝐌𝐀𝐍𝐃 𝐆𝐑𝐎𝐔𝐏𝐒 〕',
+    '┊',
+    ...Object.entries(categories).map(([name, cmds]) => `┊  ◈ ${name}  ·  ${cmds.length}`),
+    '╰┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈',
     '',
-    `_Use ${prefix}menu2 to browse commands._`
+    `◈ Use the “${prefix}” prefix before every command.`,
+    `◈ Use ${prefix}menu2 to browse the command guide.`
   ];
-  return framed('KNIGHT XMD', lines);
+  return framed('𝐂𝐎𝐌𝐌𝐀𝐍𝐃 𝐏𝐀𝐍𝐄𝐋', lines);
+}
+
+async function sendMenu(sock, from, m, text) {
+  try {
+    const image = fs.readFileSync(path.join(__dirname, '../public/assets/knight-hero.jpg'));
+    await sock.sendMessage(from, { image, caption: '⚔️ KNIGHT XMD • COMMAND PANEL' }, { quoted: m });
+    await sock.sendMessage(from, { text }, { quoted: m });
+  } catch {
+    await sock.sendMessage(from, { text }, { quoted: m });
+  }
 }
 
 module.exports = [
   {
     command: ['menu', 'help'],
     run: async ({ sock, from, m, prefix, sessionSettings }) => {
-      const caption = formatMainMenu(prefix, sessionSettings?.mode || config.mode);
-      try {
-        const image = fs.readFileSync(path.join(__dirname, '../public/assets/knight-hero.jpg'));
-        await sock.sendMessage(from, { image, caption }, { quoted: m });
-      } catch {
-        await sock.sendMessage(from, { text: caption }, { quoted: m });
-      }
+      await sendMenu(sock, from, m, formatMainMenu(prefix, sessionSettings?.mode || config.mode));
     }
   },
   {
     command: ['menulist'],
     run: async ({ reply, prefix }) => {
       const lines = Object.entries(categories).map(([name, cmds]) => `✧ ${name}  ·  ${cmds.length} commands`);
-      await reply(`${framed('COMMAND GROUPS', lines)}\n\nUse ${prefix}menucategory <name>.`);
+      await reply(`${framed('𝐂𝐎𝐌𝐌𝐀𝐍𝐃 𝐆𝐑𝐎𝐔𝐏𝐒', lines)}\n\nUse ${prefix}menucategory <name>.`);
     }
   },
   {

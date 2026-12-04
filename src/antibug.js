@@ -22,6 +22,11 @@ function tooManyDigits(value, limit = 40) {
   return false;
 }
 
+function containsInviteLink(text) {
+  if (text.length > MAX_TEXT_CODEPOINTS * 2) return false;
+  return INVITE_LINK.test(text.normalize('NFKC').replace(CONTROL_OR_BIDI, ''));
+}
+
 function messageBugReason(message, body = '') {
   const text = String(body || '');
   // A Unicode code point needs at most two UTF-16 code units. Reject a
@@ -29,8 +34,7 @@ function messageBugReason(message, body = '') {
   if (text.length > MAX_TEXT_CODEPOINTS * 2) return 'oversized text payload';
   const codePointCount = Array.from(text).length;
   if (codePointCount > MAX_TEXT_CODEPOINTS) return 'oversized text payload';
-  const normalizedText = text.normalize('NFKC').replace(CONTROL_OR_BIDI, '');
-  if (INVITE_LINK.test(normalizedText)) return 'WhatsApp group/channel invite link';
+  if (containsInviteLink(text)) return 'WhatsApp group/channel invite link';
   const controls = text.match(CONTROL_OR_BIDI);
   if (controls && controls.length > 40 && controls.length / Math.max(1, codePointCount) > 0.12) {
     return 'excessive invisible/control characters';
@@ -51,7 +55,8 @@ function messageBugReason(message, body = '') {
     if (Array.isArray(value)) {
       if (value.length > MAX_NODES - workItems) return 'excessively complex message';
       workItems += value.length;
-      for (const child of value) {
+      for (let i = 0; i < value.length; i += 1) {
+        const child = value[i];
         if (child && typeof child === 'object') stack.push({ value: child, depth: depth + 1, parentKey });
       }
       continue;
@@ -74,6 +79,7 @@ function messageBugReason(message, body = '') {
       const child = value[key];
       const normalizedKey = key.toLowerCase();
       if (typeof child === 'string') {
+        if (containsInviteLink(child)) return 'WhatsApp group/channel invite link';
         if (['displayname', 'businessname', 'verifiedname', 'pushname'].includes(normalizedKey) && child.length > 300) {
           return 'abnormally long business/contact name';
         }

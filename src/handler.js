@@ -371,18 +371,18 @@ async function handleMessage(sock, update, botNumber, sessionSettings) {
       message.message?.listResponseMessage?.singleSelectReply?.selectedRowId
     );
 
-    if (!body) { saveSessionDB(botNum, sessionDB); global.db = prevGlobalDB; continue; }
     if (!isButtonClick && autoPlugin?.handleAIReply) {
       try {
         await autoPlugin.handleAIReply(sock, message, {
           from, sender, senderNum, botNumber: botNum, botJid, botLid: sock.user?.lid,
-          body, isGroup, prefix: sessionPrefix, sessionMode, isOwner,
+          body, type: messageType, msg: message.message, isGroup, prefix: sessionPrefix, sessionMode, isOwner,
           ...extractMessageContext(message)
         });
       } catch (error) {
         console.error('[AUTO AI] Message handler failed:', error.message);
       }
     }
+    if (!body) { saveSessionDB(botNum, sessionDB); global.db = prevGlobalDB; continue; }
     if (!isButtonClick && (!sessionPrefix || !body.startsWith(sessionPrefix))) { saveSessionDB(botNum, sessionDB); global.db = prevGlobalDB; continue; }
 
     let parts;

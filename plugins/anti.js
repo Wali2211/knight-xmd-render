@@ -2,6 +2,8 @@
 // By Lord Knight - Real media cache, real join kick, real delete recovery
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const { messageBugReason } = require('../src/antibug');
+const MAX_WARNING_KEYS = 2000;
+const MAX_ANTIDELETE_MEDIA_BYTES = 8 * 1024 * 1024;
 
 const clean = (jid) => (jid || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
 
@@ -147,6 +149,9 @@ async function handleAnti(sock, m, ctx = {}) {
         const now = Date.now();
         if (now - lastWarning > 60000) {
           global.bugWarningMap.set(warnKey, now);
+          while (global.bugWarningMap.size > MAX_WARNING_KEYS) {
+            global.bugWarningMap.delete(global.bugWarningMap.keys().next().value);
+          }
           const note = deleted
             ? `🛡️ @${senderNum} — suspicious ${reason} was removed by Anti-Bug.`
             : `🛡️ Suspicious ${reason} detected, but I could not remove it. Make Knight XMD a group admin.`;
@@ -268,14 +273,27 @@ async function cacheMessage(sock, from, m, body, type) {
           else if (m.message.documentMessage) mType = 'document';
           // FIX: sock.downloadMediaMessage no exist - use downloadContentFromMessage
           const stream = await downloadContentFromMessage(mediaMsg, mType === 'audio' ? 'audio' : mType === 'document' ? 'document' : mType === 'sticker' ? 'sticker' : mType === 'video' ? 'video' : 'image');
-          let buf = Buffer.from([]);
-          for await (const c of stream) buf = Buffer.concat([buf, c]);
-          if (buf && buf.length > 100) { entry.buffer = buf; entry.mimetype = mediaMsg.mimetype || ''; entry.mediaType = mType; }
+          const chunks = [];
+          let total = 0;
+          for await (const chunk of stream) {
+            total += chunk.length;
+            if (total > MAX_ANTIDELETE_MEDIA_BYTES) break;
+            chunks.push(chunk);
+          }
+          if (total <= MAX_ANTIDELETE_MEDIA_BYTES && total > 100) {
+            entry.buffer = Buffer.concat(chunks, total);
+            entry.mimetype = mediaMsg.mimetype || '';
+            entry.mediaType = mType;
+          }
         }
       } catch {}
     }
     map.set(m.key.id, entry);
     if (map.size > 200) { const first = map.keys().next().value; map.delete(first); }
+    while (global.antiCache.size > 200) {
+      const oldestGroup = global.antiCache.keys().next().value;
+      global.antiCache.delete(oldestGroup);
+    }
   } catch {}
 }
 

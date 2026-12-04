@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 
-const state = { calls: [], failure: null, result: null };
+const state = { calls: [], archiveCalls: [], failure: null, result: null, archiveResult: null, archiveFailure: null };
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === 'axios' && parent?.filename.endsWith('/plugins/downloader.js')) {
@@ -18,6 +18,16 @@ Module._load = function (request, parent, isMain) {
           ext: args[1] === 'audio' ? 'mp3' : 'mp4',
           mimetype: args[1] === 'audio' ? 'audio/mpeg' : undefined
         };
+      }
+    };
+  }
+  if (request === '../src/internet-archive-audio' && parent?.filename.endsWith('/plugins/downloader.js')) {
+    return {
+      searchInternetArchiveAudio: async (...args) => {
+        state.archiveCalls.push(args);
+        if (state.archiveFailure) throw state.archiveFailure;
+        if (state.archiveResult) return state.archiveResult;
+        throw new Error('No suitable Internet Archive audio with an allowed, item-level declared license was found.');
       }
     };
   }
@@ -47,8 +57,11 @@ function makeContext(text) {
 
 test.beforeEach(() => {
   state.calls = [];
+  state.archiveCalls = [];
   state.failure = null;
   state.result = null;
+  state.archiveResult = null;
+  state.archiveFailure = null;
 });
 
 for (const alias of ['play', 'song']) {
@@ -95,6 +108,24 @@ test('.play reports the explicit YouTube bot-check limitation and does not retry
   assert.equal(sent.length, 0);
   assert.match(replies[1], /bot-check/i);
   assert.equal(state.calls.length, 1);
+  assert.equal(state.archiveCalls.length, 1);
+});
+
+test('.play sends separately sourced Internet Archive audio with declared-license attribution when YouTube fails', async () => {
+  state.failure = new Error('YouTube bot-check');
+  state.archiveResult = {
+    buffer: Buffer.from('open-audio'), title: 'Open Track', creator: 'Artist',
+    license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+    sourceUrl: 'https://archive.org/details/open-track', ext: 'mp3', mimetype: 'audio/mpeg'
+  };
+  const { ctx, sent, replies } = makeContext('Open Track');
+  await command('play').run(ctx);
+  assert.deepEqual(state.calls, [['Open Track', 'audio']]);
+  assert.deepEqual(state.archiveCalls, [['Open Track']]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][1].audio.toString(), 'open-audio');
+  assert.match(replies.at(-1), /Uploader-declared license: CC0 1\.0/);
+  assert.match(replies.at(-1), /https:\/\/archive\.org\/details\/open-track/);
 });
 
 test('.song without a query returns usage without contacting yt-dlp', async () => {
