@@ -3,12 +3,13 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 
 const calls = [];
+let mockAnswer = 'I understand. How can I help?';
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === './ai' && parent?.filename.endsWith('/plugins/auto.js')) {
     return { askAI: async (prompt, options) => {
       calls.push({ prompt, options });
-      return 'I understand. How can I help?';
+      return mockAnswer;
     } };
   }
   if (request === '@whiskeysockets/baileys' && parent?.filename.endsWith('/plugins/auto.js')) {
@@ -49,7 +50,7 @@ test('AI auto-reply is off unless the owner enables it', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('AI auto-reply answers direct text with a compact framed response and a bounded primary request', async () => {
+test('AI auto-reply answers direct text in plain conversation style with a bounded primary request', async () => {
   const { m, ctx, sent, sock } = baseContext();
   const result = await autoCommands.handleAIReply(sock, m, ctx);
   assert.equal(result, true);
@@ -58,7 +59,8 @@ test('AI auto-reply answers direct text with a compact framed response and a bou
   assert.equal(calls[0].options.timeoutMs, 18000);
   assert.equal(calls[0].options.primaryOnly, true);
   assert.equal(sent.length, 1);
-  assert.match(sent[0][1].text, /KNIGHT AI/);
+  assert.equal(sent[0][1].text, 'I understand. How can I help?');
+  assert.doesNotMatch(sent[0][1].text, /KNIGHT AI|Knight XMD|╭━━|╰━━|┃/);
   assert.equal(sent[0][2].quoted, m);
 });
 
@@ -121,7 +123,7 @@ test('direct-chat AI uses bounded recent conversation context for follow-up mess
   assert.equal(await autoCommands.handleAIReply(context.sock, followUp, context.ctx), true);
   assert.match(calls[1].prompt, /Recent conversation/);
   assert.match(calls[1].prompt, /User: Hello there/);
-  assert.match(calls[1].prompt, /Knight XMD: I understand\. How can I help\?/);
+  assert.match(calls[1].prompt, /Assistant: I understand\. How can I help\?/);
   assert.match(calls[1].prompt, /Current message:\nWhat about tomorrow\?/);
   assert.ok(calls[1].prompt.length <= 3500);
 });
@@ -133,6 +135,35 @@ test('AI auto-reply can acknowledge supported media without claiming it can view
   assert.match(calls[0].prompt, /shared an image without a text caption/i);
   assert.match(calls[0].prompt, /do not claim to see the image/i);
   assert.equal(image.sent.length, 1);
+});
+
+test('AI provider failure still produces one short, unbranded conversational fallback', async () => {
+  mockAnswer = null;
+  try {
+    const context = baseContext({ body: 'I had a rough day.' });
+    assert.equal(await autoCommands.handleAIReply(context.sock, context.m, context.ctx), true);
+    assert.equal(context.sent.length, 1);
+    assert.equal(context.sent[0][1].text, 'I’m sorry it’s been a rough one. Want to tell me what happened?');
+    assert.doesNotMatch(context.sent[0][1].text, /KNIGHT AI|╭━━|╰━━|┃/);
+  } finally {
+    mockAnswer = 'I understand. How can I help?';
+  }
+});
+
+test(".aiclear clears only the invoking user's recent context and cooldown", async () => {
+  const context = baseContext();
+  const ownKey = '2349999999999:2341111111111@s.whatsapp.net';
+  const otherKey = '2349999999999:2342222222222@s.whatsapp.net';
+  global.autoAIConversationMap.set(ownKey, { items: [{ role: 'user', text: 'private context' }], updatedAt: Date.now() });
+  global.autoAIConversationMap.set(otherKey, { items: [{ role: 'user', text: 'other user' }], updatedAt: Date.now() });
+  global.autoAIReplyMap.set(ownKey, Date.now());
+  const command = autoCommands.find(entry => entry.command.includes('aiclear'));
+  const replies = [];
+  await command.run({ ...context.ctx, reply: async text => replies.push(text) });
+  assert.equal(global.autoAIConversationMap.has(ownKey), false);
+  assert.equal(global.autoAIConversationMap.has(otherKey), true);
+  assert.equal(global.autoAIReplyMap.has(ownKey), false);
+  assert.equal(replies.length, 1);
 });
 
 test('message context extraction reads wrapped text, mentions, and quoted text', () => {

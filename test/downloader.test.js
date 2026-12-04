@@ -69,7 +69,7 @@ for (const alias of ['play', 'song']) {
     const { ctx, sent, replies } = makeContext('Wizkid Essence');
     await command(alias).run(ctx);
     assert.deepEqual(state.calls, [['Wizkid Essence', 'audio']]);
-    assert.match(replies[0], /public YouTube audio/i);
+    assert.match(replies[0], /public audio sources/i);
     assert.doesNotMatch(replies[0], /free|paid|API key/i);
     assert.equal(sent.length, 1);
     assert.equal(sent[0][1].audio.toString(), 'fake-media');
@@ -98,15 +98,18 @@ test('.play sends audio-only fallback media with its real extension and MIME typ
   assert.match(sent[0][1].fileName, /\.webm$/);
 });
 
-test('.play reports the explicit YouTube bot-check limitation and does not retry in the command layer', async () => {
+test('.play returns a stable 306 error without exposing source errors when both audio sources fail', async () => {
   state.failure = new Error('YouTube blocked downloads from this server with a bot-check; this direct method will not bypass the check.');
+  state.archiveFailure = new Error('sensitive provider response body');
   const { ctx, sent, replies } = makeContext('blocked video');
   const originalLog = console.log;
   console.log = () => {};
   try { await command('play').run(ctx); }
   finally { console.log = originalLog; }
   assert.equal(sent.length, 0);
-  assert.match(replies[1], /bot-check/i);
+  assert.equal(replies.length, 2);
+  assert.match(replies[1], /306 Error/);
+  assert.doesNotMatch(replies[1], /bot-check|sensitive provider/i);
   assert.equal(state.calls.length, 1);
   assert.equal(state.archiveCalls.length, 1);
 });

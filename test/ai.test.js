@@ -50,6 +50,9 @@ test('AI command falls back to the no-key public provider when Ollama is not con
     assert.equal(answer, 'Pollinations fallback answer');
     assert.equal(calls[0].method, 'get');
     assert.match(calls[0].url, /text\.pollinations\.ai/);
+    const system = new URL(calls[0].url).searchParams.get('system');
+    assert.match(system, /plain chat text/i);
+    assert.doesNotMatch(system, /Knight XMD|KNIGHT AI/i);
   } finally {
     if (oldBase === undefined) delete process.env.OLLAMA_BASE_URL; else process.env.OLLAMA_BASE_URL = oldBase;
   }

@@ -57,6 +57,9 @@ function getMediaType(result) {
 
 async function downloadMedia(sock, message, mediaResult) {
   if (!mediaResult?.media) throw new Error('Media payload is unavailable');
+  if (!mediaResult.media.mediaKey || (!mediaResult.media.directPath && !mediaResult.media.url)) {
+    throw new Error('WhatsApp did not provide the complete view-once media to this linked device. Open it in WhatsApp; no current .vv2 workaround has been verified.');
+  }
 
   if (typeof sock?.downloadMediaMessage === 'function') {
     try {
@@ -127,31 +130,6 @@ async function reveal(sock, message, destination, sourceMessage = message) {
   return kind;
 }
 
-function attachEngine(sock) {
-  if (!sock?.ev || sock.__vvEngineAttached) return;
-  sock.__vvEngineAttached = true;
-
-  sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    try {
-      if (!Array.isArray(messages) || !messages.length) return;
-      if (type === 'append') return;
-
-      for (const message of messages) {
-        if (!message?.message || message.key?.fromMe) continue;
-        const viewOnce = unwrapViewOnce(message.message);
-        if (!viewOnce) continue;
-
-        const ownerJid = getOwnerJid(sock);
-        if (!ownerJid) continue;
-        await reveal(sock, message, ownerJid, message);
-        console.log('[VV]', getMediaType(viewOnce), 'sent to owner:', ownerJid);
-      }
-    } catch (error) {
-      console.log('[VV] recovery failed:', error.message);
-    }
-  });
-}
-
 const plugin = [
   {
     command: ['vv', 'viewonce', 'reveal', 'openonce'],
@@ -176,12 +154,10 @@ const plugin = [
         });
         await reply(`✅ View once ${kind === 'voice' ? 'voice note' : kind} sent to your DM.`);
       } catch (error) {
-        await reply(`❌ Could not recover this view once media: ${error.message}`);
+        await reply(`⚠️ Could not recover this view-once media. ${error.message}`);
       }
     }
   }
 ];
 
-plugin.attachEngine = attachEngine;
-plugin.__call = attachEngine;
 module.exports = plugin;

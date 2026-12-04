@@ -113,7 +113,28 @@ const JOKES_FALLBACK = [
   { setup: "Why did NEPA take light?", punchline: "Because you no pay bill!" },
   { setup: "What do you call a fish without eyes?", punchline: "A fsh!" },
   { setup: "Why is Lagos traffic so long?", punchline: "Because everybody dey go where you dey go!" },
+  { setup: "Why did the computer go to the doctor?", punchline: "It had a virus." },
+  { setup: "Why was the math book sad?", punchline: "It had too many problems." },
+  { setup: "What do you call a sleeping bull?", punchline: "A bulldozer." },
+  { setup: "Why did the bicycle fall over?", punchline: "It was two-tired." },
+  { setup: "What did one wall say to the other?", punchline: "I’ll meet you at the corner." },
+  { setup: "Why did the phone wear glasses?", punchline: "It lost all its contacts." },
+  { setup: "What kind of music do planets like?", punchline: "Neptunes." },
+  { setup: "Why did the cookie go to the nurse?", punchline: "It felt crumby." },
+  { setup: "What do you call a bear with no teeth?", punchline: "A gummy bear." },
+  { setup: "Why did the calendar look nervous?", punchline: "Its days were numbered." },
+  { setup: "What do you call an alligator in a vest?", punchline: "An investigator." },
+  { setup: "Why did the music teacher need a ladder?", punchline: "To reach the high notes." },
+  { setup: "What is a ghost’s favorite dessert?", punchline: "I scream." },
+  { setup: "Why did the tomato turn red?", punchline: "It saw the salad dressing." },
+  { setup: "What do you call a pile of cats?", punchline: "A meowtain." },
+  { setup: "Why did the student eat their homework?", punchline: "The teacher said it was a piece of cake." },
 ];
+
+function cleanJokePart(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ').trim().slice(0, 280);
+}
 
 module.exports = [
   // ========== JOKE - REAL API + FALLBACK ==========
@@ -122,10 +143,13 @@ module.exports = [
     run: async ({ reply }) => {
       try {
         const { data } = await axios.get('https://official-joke-api.appspot.com/random_joke', { timeout: 10000 });
-        await reply(box('😂 JOKE', [`${data.setup}`, '', `${data.punchline}`]));
+        const setup = cleanJokePart(data?.setup);
+        const punchline = cleanJokePart(data?.punchline);
+        if (!setup || !punchline) throw new Error('Invalid joke response');
+        await reply(box('😂 JOKE', [setup, '', punchline]));
       } catch {
         const j = pick(JOKES_FALLBACK);
-        await reply(box('😂 JOKE', [`${j.setup}`, '', `${j.punchline}`]));
+        await reply(box('😂 JOKE', [j.setup, '', j.punchline]));
       }
     }
   },

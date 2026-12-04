@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const sharp = require('sharp');
 const mainMenu = require('../plugins/menu');
 const commandGuide = require('../plugins/menu2');
 
@@ -51,20 +52,30 @@ test('menu text and individual lines stay within WhatsApp-safe bounds', () => {
   }
 });
 
-test('image menus use a short caption and send the complete menu as text', async () => {
-  for (const [plugin, command, expectedText] of [
+test('each menu sends one image containing the bot art/avatar and complete command listing', async () => {
+  for (const [plugin, command, text] of [
     [mainMenu, 'menu', mainText],
     [commandGuide, 'menu2', fullText]
   ]) {
     const messages = [];
+    const quoted = { key: { id: 'incoming' } };
     const sock = { sendMessage: async (...args) => messages.push(args) };
     const handler = plugin.find(entry => entry.command.includes(command));
-    await handler.run({ sock, from: 'chat', m: {}, prefix: '.', sessionSettings: { mode: 'public' } });
-    assert.equal(messages.length, 2);
-    assert.ok(messages[0][1].image);
-    assert.ok(messages[0][1].caption.length < 100);
-    assert.deepEqual(messages[1][1], { text: expectedText });
+    await handler.run({ sock, from: 'chat', m: quoted, prefix: '.', sessionSettings: { mode: 'public' } });
+    assert.equal(messages.length, 1, `${command} must not send the menu text separately`);
+    assert.ok(Buffer.isBuffer(messages[0][1].image));
+    assert.match(messages[0][1].caption, /KNIGHT XMD/);
+    assert.deepEqual(messages[0][2].quoted, quoted);
+    const metadata = await sharp(messages[0][1].image).metadata();
+    assert.equal(metadata.format, 'png');
+    assert.equal(metadata.width, 1080);
+    assert.ok(metadata.height > 360 + text.split('\n').length * 16);
   }
+});
+
+test('the new AI memory command appears in both command lists', () => {
+  assert.ok(mainMenu.categories.TOOLS.includes('aiclear'));
+  assert.ok(sectionCommands(commandGuide.sections, 'AI, STICKERS & FUN').some(command => command.startsWith('aiclear')));
 });
 
 test('general tools retain the repeat command and the guide documents it', () => {

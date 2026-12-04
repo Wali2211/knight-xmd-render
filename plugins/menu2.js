@@ -1,6 +1,5 @@
-const fs = require('fs');
-const path = require('path');
 const config = require('../config');
+const { sendMenu } = require('./menu');
 
 const sections = [
   ['OWNER', ['menu', 'menu2', 'ping', 'alive', 'owner', 'runtime', 'botinfo', 'restart', 'shutdown', 'setprefix', 'setname', 'setbio']],
@@ -9,7 +8,7 @@ const sections = [
   ['DOWNLOADS', ['play <song name or YouTube link>', 'song (alias of play)', 'video <YouTube link>']],
   ['GROUP TOOLS', ['groupinfo', 'grouplink', 'open', 'close', 'tagall', 'hidetag', 'listmembers', 'admins']],
   ['LOCATION (OPT-IN)', ['track @member (request a one-time location share; no lookup by number)']],
-  ['AI, STICKERS & FUN', ['ai <question>', 'spam <1-100> <message>', 'sticker', 'toimg', 'take', 'attp', 'smeme', 'joke', 'quote', 'meme']]
+  ['AI, STICKERS & FUN', ['ai <question>', 'aiclear (clear your recent AI chat context)', 'spam <1-100> <message>', 'sticker', 'toimg', 'take', 'attp', 'smeme', 'joke', 'quote', 'meme']]
 ];
 
 function menuText(prefix, mode) {
@@ -21,7 +20,7 @@ function menuText(prefix, mode) {
       `╭┈┈┈┈〔 ✧ ${name} ✧ 〕`,
       '┊',
       ...commands.map(command => `┊  ◈ ${prefix}${command}`),
-      '╰┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈'
+      '╰┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈'
     ]),
     '',
     `◈ Use the “${prefix}” prefix before every command.`,
@@ -46,13 +45,7 @@ module.exports = [
     command: ['menu2', 'bottonmenu', 'bottonhelp'],
     run: async ({ sock, m, from, prefix, sessionSettings }) => {
       const text = menuText(prefix, sessionSettings?.mode);
-      try {
-        const image = fs.readFileSync(path.join(__dirname, '../public/assets/knight-hero.jpg'));
-        await sock.sendMessage(from, { image, caption: '⚔️ KNIGHT XMD • COMMAND GUIDE' }, { quoted: m });
-        await sock.sendMessage(from, { text }, { quoted: m });
-      } catch {
-        await sock.sendMessage(from, { text }, { quoted: m });
-      }
+      await sendMenu(sock, from, m, text, '⚔️ KNIGHT XMD • FULL COMMAND GUIDE');
     }
   }
 ];

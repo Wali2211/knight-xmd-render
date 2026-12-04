@@ -91,32 +91,39 @@ module.exports = [
     command: ['play', 'song'],
     run: async ({ sock, from, m, reply, text }) => {
       if (!text) return reply('Usage: .play <song name or YouTube link>');
-      await safeRun(reply, async () => {
-        await reply('🎵 Looking for a public YouTube audio stream…');
+      await reply('🎵 Searching public audio sources…');
+      let result;
+      let usedArchive = false;
+      try {
+        result = await youtube.downloadYouTube(text, 'audio');
+        if (!result?.buffer?.length) throw new Error('No playable audio stream');
+      } catch (youtubeError) {
         try {
-          const result = await youtube.downloadYouTube(text, 'audio');
-          await sendMedia(sock, from, m, result.buffer, 'audio', '', result.title, result.ext, result.mimetype);
-        } catch (youtubeError) {
-          const youtubeMessage = String(youtubeError?.message || '');
-          const youtubeFailure = /bot[- ]check|sign[- ]in|verify/i.test(youtubeMessage)
-            ? 'YouTube sign-in/bot-check blocked this server; no bypass will be attempted.'
-            : 'YouTube did not return a usable audio stream.';
-          await reply(`${youtubeFailure} Checking for a separate openly licensed Internet Archive item…`);
-          let result;
-          try { result = await searchInternetArchiveAudio(text); }
-          catch (error) {
-            throw new Error(`${youtubeFailure} No usable audio source was found; the rights-filtered fallback failed: ${error.message}`);
-          }
-          await sendMedia(sock, from, m, result.buffer, 'audio', '', result.title, result.ext, result.mimetype);
-          await reply(box('🎶 OPEN AUDIO SOURCE', [
-            result.title,
-            `Creator: ${result.creator}`,
-            `Uploader-declared license: ${result.license} (not independently verified)`,
-            `Source: ${result.sourceUrl}`,
-            `License: ${result.licenseUrl}`
-          ]));
+          result = await searchInternetArchiveAudio(text);
+          if (!result?.buffer?.length) throw new Error('No playable archive item');
+          usedArchive = true;
+        } catch (archiveError) {
+          console.log('[PLAY] Audio sources unavailable:', archiveError?.code || archiveError?.response?.status || 'provider/network error');
+          return reply('⚠️ 306 Error — no playable audio was found from the primary or backup source. Try another title or try again later.');
         }
-      });
+      }
+
+      try {
+        await sendMedia(sock, from, m, result.buffer, 'audio', '', result.title, result.ext, result.mimetype);
+      } catch (error) {
+        console.log('[PLAY] Audio delivery failed:', error?.code || error?.response?.status || 'WhatsApp send error');
+        return reply('⚠️ 306 Error — audio was found but WhatsApp could not deliver it. Please try again later.');
+      }
+
+      if (usedArchive) {
+        await reply(box('🎶 OPEN AUDIO SOURCE', [
+          result.title,
+          `Creator: ${result.creator}`,
+          `Uploader-declared license: ${result.license} (not independently verified)`,
+          `Source: ${result.sourceUrl}`,
+          `License: ${result.licenseUrl}`
+        ]));
+      }
     }
   },
   {

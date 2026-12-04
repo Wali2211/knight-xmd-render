@@ -1,6 +1,6 @@
-const fs = require('fs');
-const path = require('path');
+const axios = require('axios');
 const config = require('../config');
+const { createMenuCard } = require('../src/menu-card');
 
 const startedAt = Date.now();
 const categories = {
@@ -10,7 +10,7 @@ const categories = {
   MODERATION: ['kick', 'add', 'promote', 'demote', 'warn', 'warnings', 'resetwarn', 'mute @tag', 'mutegc', 'unmutegc', 'delete', 'accept all', 'track @member (consent only)'],
   GROUP: ['groupinfo', 'grouplink', 'setname', 'setdesc', 'open', 'close', 'tagall', 'hidetag', 'listmembers', 'admins'],
   DOWNLOADER: ['play <song name or YouTube link>', 'song (alias of play)', 'video <YouTube link>'],
-  TOOLS: ['ai', 'weather', 'translate', 'calculate', 'shorturl', 'spam <1-100> <message>'],
+  TOOLS: ['ai', 'aiclear', 'weather', 'translate', 'calculate', 'shorturl', 'spam <1-100> <message>'],
   STICKER: ['sticker', 'toimg', 'take', 'attp', 'smeme'],
   FUN: ['joke', 'quote', 'meme', 'truth', 'dare']
 };
@@ -26,13 +26,13 @@ function uptime() {
 function framed(title, lines) {
   return [
     '╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮',
-    `┃       ⚔️ 𝑲𝑵𝑰𝑮𝑯𝑻 𝑿𝑴𝑫 ⚔️       ┃`,
+    '┃       ⚔️ 𝑲𝑵𝑰𝑮𝑯𝑻 𝑿𝑴𝑫 ⚔️       ┃',
     `┃          ◈ ${title} ◈          ┃`,
     '╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯',
     ...lines.map(line => line ? `┃ ${line}` : '┃'),
-    '╭┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈╮',
+    '╭┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈╮',
     '┊  ⦿ 𝐄𝐍𝐃 𝐎𝐅 𝐂𝐎𝐌𝐌𝐀𝐍𝐃 𝐈𝐍𝐃𝐄𝐗 ⦿',
-    '╰┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈╯'
+    '╰┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈╯'
   ].join('\n');
 }
 
@@ -42,7 +42,7 @@ function formatMainMenu(prefix, mode) {
     '╭━━〔 👑 𝐒𝐘𝐒𝐓𝐄𝐌 𝐎𝐖𝐍𝐄𝐑 〕━━╮',
     `│ ${config.creatorName}`,
     `│ 🌐 MODE • ${(mode || config.mode).toUpperCase()}`,
-    `│ ⚡ STATUS • ONLINE`,
+    '│ ⚡ STATUS • ONLINE',
     '╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯',
     '',
     `👑 Owner: *${config.creatorName}*`,
@@ -59,7 +59,7 @@ function formatMainMenu(prefix, mode) {
     '╭┈┈┈┈〔 ◈ 𝐂𝐎𝐌𝐌𝐀𝐍𝐃 𝐆𝐑𝐎𝐔𝐏𝐒 〕',
     '┊',
     ...Object.entries(categories).map(([name, cmds]) => `┊  ◈ ${name}  ·  ${cmds.length}`),
-    '╰┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈',
+    '╰┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈',
     '',
     `◈ Use the “${prefix}” prefix before every command.`,
     `◈ Use ${prefix}menu2 to browse the command guide.`
@@ -67,12 +67,32 @@ function formatMainMenu(prefix, mode) {
   return framed('𝐂𝐎𝐌𝐌𝐀𝐍𝐃 𝐏𝐀𝐍𝐄𝐋', lines);
 }
 
-async function sendMenu(sock, from, m, text) {
+async function getBotAvatar(sock) {
+  if (typeof sock?.profilePictureUrl !== 'function' || !sock?.user?.id) return null;
   try {
-    const image = fs.readFileSync(path.join(__dirname, '../public/assets/knight-hero.jpg'));
-    await sock.sendMessage(from, { image, caption: '⚔️ KNIGHT XMD • COMMAND PANEL' }, { quoted: m });
-    await sock.sendMessage(from, { text }, { quoted: m });
+    const raw = await sock.profilePictureUrl(sock.user.id, 'image');
+    const url = new URL(raw);
+    const trustedHost = url.protocol === 'https:' && (url.hostname.endsWith('.whatsapp.net') || url.hostname.endsWith('.fbcdn.net'));
+    if (!trustedHost) return null;
+    const response = await axios.get(url.toString(), {
+      responseType: 'arraybuffer',
+      timeout: 3500,
+      maxContentLength: 2 * 1024 * 1024,
+      maxBodyLength: 2 * 1024 * 1024
+    });
+    const image = Buffer.from(response.data);
+    return image.length <= 2 * 1024 * 1024 ? image : null;
   } catch {
+    return null;
+  }
+}
+
+async function sendMenu(sock, from, m, text, caption = '⚔️ KNIGHT XMD • COMMAND MENU') {
+  try {
+    const image = await createMenuCard(text, await getBotAvatar(sock));
+    await sock.sendMessage(from, { image, caption }, { quoted: m });
+  } catch (error) {
+    console.error('[MENU] Card render failed:', error.message);
     await sock.sendMessage(from, { text }, { quoted: m });
   }
 }
@@ -106,3 +126,4 @@ module.exports = [
 module.exports.formatMainMenu = formatMainMenu;
 module.exports.categories = categories;
 module.exports.framed = framed;
+module.exports.sendMenu = sendMenu;
