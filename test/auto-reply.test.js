@@ -3,13 +3,23 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 
 const calls = [];
+const speechCalls = [];
 let mockAnswer = 'I understand. How can I help?';
+let mockSpeech = { buffer: Buffer.from('voice-note'), mimetype: 'audio/ogg; codecs=opus', ptt: true };
+let mockSpeechError = null;
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === './ai' && parent?.filename.endsWith('/plugins/auto.js')) {
     return { askAI: async (prompt, options) => {
       calls.push({ prompt, options });
       return mockAnswer;
+    } };
+  }
+  if (request === '../src/tts' && parent?.filename.endsWith('/plugins/auto.js')) {
+    return { generateSpeech: async (text, options) => {
+      speechCalls.push({ text, options });
+      if (mockSpeechError) throw mockSpeechError;
+      return mockSpeech;
     } };
   }
   if (request === '@whiskeysockets/baileys' && parent?.filename.endsWith('/plugins/auto.js')) {
@@ -21,7 +31,7 @@ const autoCommands = require('../plugins/auto');
 Module._load = originalLoad;
 const { extractMessageContext, getMessageText } = require('../src/handler');
 
-const settings = () => ({ autoReply: true });
+const settings = () => ({ autoReply: true, autoVoiceReply: false });
 function baseContext(overrides = {}) {
   global.db = { settings: settings() };
   global.autoAIReplyMap = new Map();
@@ -36,6 +46,7 @@ function baseContext(overrides = {}) {
     ...overrides
   };
   calls.length = 0;
+  speechCalls.length = 0;
   return { m, ctx, sent, sock: { sendMessage: async (...args) => sent.push(args) } };
 }
 
@@ -62,6 +73,34 @@ test('AI auto-reply answers direct text in plain conversation style with a bound
   assert.equal(sent[0][1].text, 'I understand. How can I help?');
   assert.doesNotMatch(sent[0][1].text, /KNIGHT AI|Knight XMD|╭━━|╰━━|┃/);
   assert.equal(sent[0][2].quoted, m);
+});
+
+test('owner-enabled voice auto-reply sends one quoted audio note instead of a text message', async () => {
+  const context = baseContext();
+  global.db.settings.autoVoiceReply = true;
+  const result = await autoCommands.handleAIReply(context.sock, context.m, context.ctx);
+  assert.equal(result, true);
+  assert.equal(speechCalls.length, 1);
+  assert.equal(speechCalls[0].text, 'I understand. How can I help?');
+  assert.equal(speechCalls[0].options.timeoutMs, 18000);
+  assert.equal(context.sent.length, 1);
+  assert.equal(context.sent[0][1].audio.toString(), 'voice-note');
+  assert.equal(context.sent[0][1].ptt, true);
+  assert.equal(context.sent[0][1].text, undefined);
+  assert.equal(context.sent[0][2].quoted, context.m);
+});
+
+test('voice synthesis failure safely falls back to the same plain conversational text reply', async () => {
+  const previousError = mockSpeechError;
+  mockSpeechError = new Error('provider failure');
+  try {
+    const context = baseContext();
+    global.db.settings.autoVoiceReply = true;
+    assert.equal(await autoCommands.handleAIReply(context.sock, context.m, context.ctx), true);
+    assert.equal(context.sent.length, 1);
+    assert.equal(context.sent[0][1].text, 'I understand. How can I help?');
+    assert.equal(context.sent[0][1].audio, undefined);
+  } finally { mockSpeechError = previousError; }
 });
 
 test('AI auto-reply skips commands, empty text, button clicks, and private-mode non-owners', async () => {

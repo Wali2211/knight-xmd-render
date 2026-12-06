@@ -2,11 +2,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 
-const state = { calls: [], archiveCalls: [], failure: null, result: null, archiveResult: null, archiveFailure: null };
+const state = { calls: [], archiveCalls: [], itunesCalls: [], itunesResults: [], failure: null, result: null, archiveResult: null, archiveFailure: null };
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === 'axios' && parent?.filename.endsWith('/plugins/downloader.js')) {
-    return { get: async () => ({ data: {} }), post: async () => ({ data: {} }) };
+    return {
+      get: async (url, options) => {
+        if (url === 'https://itunes.apple.com/search') {
+          state.itunesCalls.push({ url, options });
+          return { data: { results: state.itunesResults } };
+        }
+        return { data: {} };
+      },
+      post: async () => ({ data: {} })
+    };
   }
   if (request === '../src/youtube' && parent?.filename.endsWith('/plugins/downloader.js')) {
     return {
@@ -35,6 +44,7 @@ Module._load = function (request, parent, isMain) {
 };
 const downloaderCommands = require('../plugins/downloader');
 Module._load = originalLoad;
+const originalItunesCountry = process.env.ITUNES_COUNTRY;
 
 function command(name) {
   return downloaderCommands.find(item => Array.isArray(item.command) ? item.command.includes(name) : item.command === name);
@@ -56,12 +66,20 @@ function makeContext(text) {
 }
 
 test.beforeEach(() => {
+  process.env.ITUNES_COUNTRY = 'NG';
   state.calls = [];
   state.archiveCalls = [];
+  state.itunesCalls = [];
+  state.itunesResults = [];
   state.failure = null;
   state.result = null;
   state.archiveResult = null;
   state.archiveFailure = null;
+});
+
+test.after(() => {
+  if (originalItunesCountry === undefined) delete process.env.ITUNES_COUNTRY;
+  else process.env.ITUNES_COUNTRY = originalItunesCountry;
 });
 
 for (const alias of ['play', 'song']) {
@@ -112,6 +130,28 @@ test('.play returns a stable 306 error without exposing source errors when both 
   assert.doesNotMatch(replies[1], /bot-check|sensitive provider/i);
   assert.equal(state.calls.length, 1);
   assert.equal(state.archiveCalls.length, 1);
+  assert.equal(state.itunesCalls.length, 1);
+});
+
+test('.play offers official iTunes listings but never sends promotional preview audio', async () => {
+  state.failure = new Error('YouTube unavailable');
+  state.archiveFailure = new Error('Internet Archive unavailable');
+  state.itunesResults = [{
+    trackName: 'Example Song', artistName: 'Example Artist',
+    trackViewUrl: 'https://music.apple.com/ng/song/example-song/123',
+    previewUrl: 'https://audio.example.invalid/promo-preview.m4a'
+  }];
+  const { ctx, sent, replies } = makeContext('Example Song');
+  await command('play').run(ctx);
+  assert.equal(sent.length, 0);
+  assert.equal(replies.length, 2);
+  assert.match(replies[1], /306 Error/);
+  assert.match(replies[1], /Example Song — Example Artist/);
+  assert.match(replies[1], /https:\/\/music\.apple\.com\/ng\/song\/example-song\/123/);
+  assert.doesNotMatch(replies[1], /audio\.example\.invalid|previewUrl/i);
+  assert.deepEqual(state.itunesCalls[0].options.params, {
+    term: 'Example Song', country: 'NG', media: 'music', entity: 'song', limit: 3
+  });
 });
 
 test('.play sends separately sourced Internet Archive audio with declared-license attribution when YouTube fails', async () => {

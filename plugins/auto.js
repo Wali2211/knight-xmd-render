@@ -1,6 +1,7 @@
 // KNIGHT XMD - Auto System - FIXED - Status = status@broadcast
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const { askAI } = require('./ai');
+const { generateSpeech } = require('../src/tts');
 
 const AUTO_REPLY_COOLDOWN = 8000;
 const GROUP_REPLY_COOLDOWN = 7000;
@@ -14,7 +15,7 @@ const MAX_ACTIVE_AI_REQUESTS = 3;
 function getSettings() {
   if (!global.db) global.db = {};
   if (!global.db.settings) global.db.settings = {};
-  const def = { autoRead: false, autoTyping: false, autoOnline: false, autoRecording: false, autoReact: false, autoReply: false, autoSticker: false, autoView: false, autoBio: false, autoLikeStatus: false };
+  const def = { autoRead: false, autoTyping: false, autoOnline: false, autoRecording: false, autoReact: false, autoReply: false, autoVoiceReply: false, autoSticker: false, autoView: false, autoBio: false, autoLikeStatus: false };
   for (const k of Object.keys(def)) if (global.db.settings[k] === undefined) global.db.settings[k] = def[k];
   return global.db.settings;
 }
@@ -266,7 +267,17 @@ async function handleAIReply(sock, m, ctx = {}) {
     if (!usableAnswer) console.log('[AUTO AI] Provider returned no answer; using a short local fallback.');
     const response = wrapReply(usableAnswer || localFallbackReply(messageText, mediaHint));
     const mentionsToSend = isGroup && sender ? [sender] : [];
-    await sock.sendMessage(from, { text: response, mentions: mentionsToSend }, { quoted: m });
+    let sentVoice = false;
+    if (s.autoVoiceReply) {
+      try {
+        const voice = await generateSpeech(response, { timeoutMs: 18000 });
+        await sock.sendMessage(from, { audio: voice.buffer, mimetype: voice.mimetype, ptt: voice.ptt }, { quoted: m });
+        sentVoice = true;
+      } catch {
+        console.log('[AUTO AI] Voice generation failed; sending the text reply instead.');
+      }
+    }
+    if (!sentVoice) await sock.sendMessage(from, { text: response, mentions: mentionsToSend }, { quoted: m });
     if (usableAnswer) rememberConversation(userKey, messageText, usableAnswer, Date.now());
     return true;
   } catch (error) {
@@ -375,6 +386,7 @@ const commands = [
   { command: ['autorecording'], ownerOnly: true, run: async (ctx) => toggle({ ...ctx, key: 'autoRecording', label: 'AUTO-RECORDING', emoji: '🎙️', onMsg: 'Bot will show recording... on every chat', offMsg: 'Recording indicator off' }) },
   { command: ['autoreact'], ownerOnly: true, run: async (ctx) => toggle({ ...ctx, key: 'autoReact', label: 'AUTO-REACT', emoji: '❤️', onMsg: 'Bot will auto react to messages (DM only)', offMsg: 'Auto react off' }) },
   { command: ['autoreply'], ownerOnly: true, run: async (ctx) => toggle({ ...ctx, key: 'autoReply', label: 'AI AUTO-REPLY', emoji: '💬', onMsg: 'Replies to direct messages and to group mentions/replies. Recent context is short-lived; use .aiclear to erase your own chat context. Message text may be sent to the configured AI provider.', offMsg: 'AI auto-reply is off' }) },
+  { command: ['autovoice'], ownerOnly: true, run: async (ctx) => toggle({ ...ctx, key: 'autoVoiceReply', label: 'AI VOICE REPLIES', emoji: '🎙️', onMsg: 'AI replies will be sent as spoken audio when Gemini TTS is configured. Voice generation may use your provider quota.', offMsg: 'AI voice replies are off; automatic replies will be text.' }) },
   {
     command: ['aiclear', 'forgetai'],
     run: async (ctx) => {
@@ -392,7 +404,7 @@ const commands = [
     run: async ({ reply }) => {
       const s = getSettings();
       const line = (name, v) => `> ┃✯│ ${v ? '✅' : '❌'} ${name}: ${v ? 'ON' : 'OFF'}`;
-      await reply(`> ╭══〘 ⚙️ AUTO STATUS 〙══⊷❍\n> ┃✯╭──────────────\n${line('AutoRead', s.autoRead)}\n${line('AutoTyping', s.autoTyping)}\n${line('AutoOnline', s.autoOnline)}\n${line('AutoRecording', s.autoRecording)}\n${line('AutoReact', s.autoReact)}\n${line('AutoReply', s.autoReply)}\n${line('AutoSticker', s.autoSticker)}\n${line('AutoView Status', s.autoView)}\n${line('AutoBio', s.autoBio)}\n${line('AutoLike Status', s.autoLikeStatus)}\n> ┃✯╰───────────────\n> ╰═══════════════════⊷❍`);
+      await reply(`> ╭══〘 ⚙️ AUTO STATUS 〙══⊷❍\n> ┃✯╭──────────────\n${line('AutoRead', s.autoRead)}\n${line('AutoTyping', s.autoTyping)}\n${line('AutoOnline', s.autoOnline)}\n${line('AutoRecording', s.autoRecording)}\n${line('AutoReact', s.autoReact)}\n${line('AutoReply', s.autoReply)}\n${line('AutoVoiceReply', s.autoVoiceReply)}\n${line('AutoSticker', s.autoSticker)}\n${line('AutoView Status', s.autoView)}\n${line('AutoBio', s.autoBio)}\n${line('AutoLike Status', s.autoLikeStatus)}\n> ┃✯╰───────────────\n> ╰═══════════════════⊷❍`);
     }
   },
   // FIX 6: Split autoon / autooff - no rely on ctx.command

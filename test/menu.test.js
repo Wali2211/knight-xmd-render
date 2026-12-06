@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const axios = require('axios');
 const sharp = require('sharp');
 const mainMenu = require('../plugins/menu');
 const commandGuide = require('../plugins/menu2');
@@ -52,7 +53,7 @@ test('menu text and individual lines stay within WhatsApp-safe bounds', () => {
   }
 });
 
-test('each menu sends one image containing the bot art/avatar and complete command listing', async () => {
+test('each menu sends one text message containing the complete command listing', async () => {
   for (const [plugin, command, text] of [
     [mainMenu, 'menu', mainText],
     [commandGuide, 'menu2', fullText]
@@ -62,20 +63,46 @@ test('each menu sends one image containing the bot art/avatar and complete comma
     const sock = { sendMessage: async (...args) => messages.push(args) };
     const handler = plugin.find(entry => entry.command.includes(command));
     await handler.run({ sock, from: 'chat', m: quoted, prefix: '.', sessionSettings: { mode: 'public' } });
-    assert.equal(messages.length, 1, `${command} must not send the menu text separately`);
-    assert.ok(Buffer.isBuffer(messages[0][1].image));
-    assert.match(messages[0][1].caption, /KNIGHT XMD/);
+    assert.equal(messages.length, 1, `${command} must send exactly one menu message`);
+    assert.equal(messages[0][1].text, text);
+    assert.equal(messages[0][1].image, undefined, 'commands must remain readable text, not text embedded in an image');
     assert.deepEqual(messages[0][2].quoted, quoted);
-    const metadata = await sharp(messages[0][1].image).metadata();
-    assert.equal(metadata.format, 'png');
-    assert.equal(metadata.width, 1080);
-    assert.ok(metadata.height > 360 + text.split('\n').length * 16);
+  }
+});
+
+test('the bot avatar is attached as a thumbnail to the same text menu message', async () => {
+  const oldGet = axios.get;
+  const avatar = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#334455' } }).jpeg().toBuffer();
+  axios.get = async () => ({ data: avatar });
+  try {
+    const messages = [];
+    const quoted = { key: { id: 'incoming-avatar' } };
+    const sock = {
+      user: { id: '12345@s.whatsapp.net' },
+      profilePictureUrl: async () => 'https://pps.whatsapp.net/avatar.jpg',
+      sendMessage: async (...args) => messages.push(args)
+    };
+    await mainMenu.sendMenu(sock, 'chat', quoted, mainText, '⚔️ KNIGHT XMD • COMMAND MENU');
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0][1].text, mainText);
+    assert.equal(messages[0][1].image, undefined);
+    const preview = messages[0][1].contextInfo.externalAdReply;
+    assert.equal(preview.title, 'KNIGHT XMD');
+    assert.ok(Buffer.isBuffer(preview.thumbnail));
+    assert.deepEqual(messages[0][2].quoted, quoted);
+  } finally {
+    axios.get = oldGet;
   }
 });
 
 test('the new AI memory command appears in both command lists', () => {
   assert.ok(mainMenu.categories.TOOLS.includes('aiclear'));
   assert.ok(sectionCommands(commandGuide.sections, 'AI, STICKERS & FUN').some(command => command.startsWith('aiclear')));
+});
+
+test('the TTS command appears in the main tools listing and the full guide', () => {
+  assert.ok(mainMenu.categories.TOOLS.some(command => command.startsWith('tts')));
+  assert.match(fullText, /\.tts <text>/);
 });
 
 test('general tools retain the repeat command and the guide documents it', () => {

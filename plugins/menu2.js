@@ -8,7 +8,7 @@ const sections = [
   ['DOWNLOADS', ['play <song name or YouTube link>', 'song (alias of play)', 'video <YouTube link>']],
   ['GROUP TOOLS', ['groupinfo', 'grouplink', 'open', 'close', 'tagall', 'hidetag', 'listmembers', 'admins']],
   ['LOCATION (OPT-IN)', ['track @member (request a one-time location share; no lookup by number)']],
-  ['AI, STICKERS & FUN', ['ai <question>', 'aiclear (clear your recent AI chat context)', 'spam <1-100> <message>', 'sticker', 'toimg', 'take', 'attp', 'smeme', 'joke', 'quote', 'meme']]
+  ['AI, STICKERS & FUN', ['ai <question>', 'aiclear (clear your recent AI chat context)', 'tts <text> (owner)', 'autovoice on/off (owner)', 'spam <1-100> <message>', 'sticker', 'toimg', 'take', 'attp', 'smeme', 'joke', 'quote', 'meme']]
 ];
 
 function menuText(prefix, mode) {

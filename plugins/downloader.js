@@ -8,6 +8,34 @@ const { searchInternetArchiveAudio } = require('../src/internet-archive-audio');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36';
 const SIP = 'https://api.siputzx.my.id/api';
 
+async function searchItunesTracks(query) {
+  try {
+    const term = String(query || '').trim().slice(0, 160);
+    if (!term) return [];
+    const country = /^[A-Za-z]{2}$/.test(process.env.ITUNES_COUNTRY || '')
+      ? process.env.ITUNES_COUNTRY.toUpperCase()
+      : 'NG';
+    const { data } = await axios.get('https://itunes.apple.com/search', {
+      params: { term, country, media: 'music', entity: 'song', limit: 3 },
+      timeout: 10000,
+      maxContentLength: 1024 * 1024,
+      headers: { 'User-Agent': 'Knight-XMD' }
+    });
+    return (Array.isArray(data?.results) ? data.results : []).map(track => {
+      let link;
+      try { link = new URL(track.trackViewUrl); } catch { return null; }
+      if (link.protocol !== 'https:' || !(link.hostname === 'apple.com' || link.hostname.endsWith('.apple.com'))) return null;
+      const trackName = String(track.trackName || '').replace(/[\u0000-\u001F]/g, '').trim().slice(0, 100);
+      const artistName = String(track.artistName || '').replace(/[\u0000-\u001F]/g, '').trim().slice(0, 100);
+      if (!trackName || !artistName) return null;
+      return { trackName, artistName, trackViewUrl: link.toString() };
+    }).filter(Boolean).slice(0, 3);
+  } catch (error) {
+    console.log('[PLAY] iTunes search failed:', error?.response?.status || error?.code || 'provider/network error');
+    return [];
+  }
+}
+
 async function getBuffer(url) {
   let parsed;
   try { parsed = new URL(String(url)); } catch { throw new Error('Download provider returned an invalid URL'); }
@@ -103,6 +131,11 @@ module.exports = [
           if (!result?.buffer?.length) throw new Error('No playable archive item');
           usedArchive = true;
         } catch (archiveError) {
+          const storeMatches = await searchItunesTracks(text);
+          if (storeMatches.length) {
+            const listings = storeMatches.map((track, index) => `${index + 1}. ${track.trackName} — ${track.artistName}\n${track.trackViewUrl}`).join('\n\n');
+            return reply(`⚠️ 306 Error — no playable audio was available. These official Apple Store listings may help:\n\n${listings}\n\nApple preview audio is not redistributed by this bot.`);
+          }
           console.log('[PLAY] Audio sources unavailable:', archiveError?.code || archiveError?.response?.status || 'provider/network error');
           return reply('⚠️ 306 Error — no playable audio was found from the primary or backup source. Try another title or try again later.');
         }

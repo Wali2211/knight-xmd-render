@@ -1,16 +1,16 @@
 const axios = require('axios');
 const config = require('../config');
-const { createMenuCard } = require('../src/menu-card');
+const sharp = require('sharp');
 
 const startedAt = Date.now();
 const categories = {
   OWNER: ['menu', 'menu2', 'ping', 'alive', 'owner', 'runtime', 'botinfo', 'restart', 'shutdown', 'broadcast', 'setprefix', 'setname', 'setbio', 'setpp', 'join', 'leave', 'block', 'unblock', 'ban', 'unban'],
-  AUTO: ['autoread', 'autotyping', 'autoonline', 'autorecording', 'autoreact', 'autoreply', 'autosticker', 'autoview', 'autobio', 'autolikestatus'],
+  AUTO: ['autoread', 'autotyping', 'autoonline', 'autorecording', 'autoreact', 'autoreply', 'autovoice on/off', 'autosticker', 'autoview', 'autobio', 'autolikestatus'],
   ANTI: ['antibug on/off', 'antilink', 'antibot', 'antispam', 'antiflood', 'antitag', 'antidelete', 'antibadword', 'antisticker', 'antifake', 'antipromote', 'antistatus', 'antiall', 'antioff'],
   MODERATION: ['kick', 'add', 'promote', 'demote', 'warn', 'warnings', 'resetwarn', 'mute @tag', 'mutegc', 'unmutegc', 'delete', 'accept all', 'track @member (consent only)'],
   GROUP: ['groupinfo', 'grouplink', 'setname', 'setdesc', 'open', 'close', 'tagall', 'hidetag', 'listmembers', 'admins'],
   DOWNLOADER: ['play <song name or YouTube link>', 'song (alias of play)', 'video <YouTube link>'],
-  TOOLS: ['ai', 'aiclear', 'weather', 'translate', 'calculate', 'shorturl', 'spam <1-100> <message>'],
+  TOOLS: ['ai', 'aiclear', 'tts <text>', 'weather', 'translate', 'calculate', 'shorturl', 'spam <1-100> <message>'],
   STICKER: ['sticker', 'toimg', 'take', 'attp', 'smeme'],
   FUN: ['joke', 'quote', 'meme', 'truth', 'dare']
 };
@@ -88,13 +88,29 @@ async function getBotAvatar(sock) {
 }
 
 async function sendMenu(sock, from, m, text, caption = '⚔️ KNIGHT XMD • COMMAND MENU') {
+  const message = { text };
   try {
-    const image = await createMenuCard(text, await getBotAvatar(sock));
-    await sock.sendMessage(from, { image, caption }, { quoted: m });
-  } catch (error) {
-    console.error('[MENU] Card render failed:', error.message);
-    await sock.sendMessage(from, { text }, { quoted: m });
+    const avatar = await getBotAvatar(sock);
+    if (avatar) {
+      const thumbnail = await sharp(avatar)
+        .resize(256, 256, { fit: 'cover' })
+        .jpeg({ quality: 72, mozjpeg: true })
+        .toBuffer();
+      message.contextInfo = {
+        externalAdReply: {
+          title: 'KNIGHT XMD',
+          body: caption.replace(/KNIGHT XMD\s*[•|·-]?\s*/i, '').trim() || 'COMMAND MENU',
+          mediaType: 1,
+          thumbnail,
+          renderLargerThumbnail: false,
+          sourceUrl: 'https://knight-xmd-jln5.onrender.com/'
+        }
+      };
+    }
+  } catch {
+    // Text listing remains available if avatar retrieval or conversion fails.
   }
+  await sock.sendMessage(from, message, { quoted: m });
 }
 
 module.exports = [
