@@ -1,5 +1,7 @@
 const INVITE_LINK = /\b(?:chat\.whatsapp\.com\/|whatsapp\.com\/channel\/)/i;
-const CONTROL_OR_BIDI = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+// Drop invisible separators and directional marks only in the detection copy;
+// never rewrite or fetch user-supplied URLs.
+const CONTROL_OR_BIDI = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF]/g;
 const MAX_TEXT_CODEPOINTS = 12000;
 const MAX_NODES = 2500;
 const MAX_DEPTH = 18;

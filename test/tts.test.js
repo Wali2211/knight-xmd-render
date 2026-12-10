@@ -3,10 +3,11 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 
 let apiResponse = {};
+const apiRequests = [];
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === 'axios' && parent?.filename.endsWith('/src/tts.js')) {
-    return { post: async () => ({ data: apiResponse }) };
+    return { post: async (...args) => { apiRequests.push(args); return { data: apiResponse }; } };
   }
   return originalLoad.call(this, request, parent, isMain);
 };
@@ -58,6 +59,24 @@ test('TTS rejects malformed provider data instead of returning it as a WAV voice
   apiResponse = { output_audio: { data: Buffer.from('not audio').toString('base64') } };
   try {
     await assert.rejects(tts.generateSpeech('Hello'), /invalid WAV/i);
+  } finally {
+    if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previousKey;
+    apiResponse = {};
+  }
+});
+
+test('male and female autoreply modes request distinct supported studio voices', async () => {
+  const previousKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'test-placeholder';
+  apiResponse = { output_audio: { data: makeWav().toString('base64') } };
+  apiRequests.length = 0;
+  try {
+    await tts.generateSpeech('All good, how you dey?', { gender: 'male' });
+    await tts.generateSpeech('All good, how you dey?', { gender: 'female' });
+    assert.equal(apiRequests.length, 2);
+    assert.equal(apiRequests[0][1].generation_config.speech_config[0].voice, 'Zubenelgenubi');
+    assert.equal(apiRequests[1][1].generation_config.speech_config[0].voice, 'Aoede');
   } finally {
     if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = previousKey;

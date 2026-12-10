@@ -17,6 +17,15 @@ test('anti-bug normalizes zero-width characters in invite links', () => {
   assert.match(messageBugReason({ message: { conversation: text } }, text), /invite link/i);
 });
 
+test('anti-bug catches soft-hyphen and variation-selector obfuscation without blocking ordinary URLs', () => {
+  for (const invisible of ['\u00ad', '\ufe0f']) {
+    const text = `https://chat.whats${invisible}app.com/invite`;
+    assert.match(messageBugReason({ message: { conversation: text } }, text), /invite link/i);
+  }
+  const ordinary = 'Please see https://example.com/docs and https://youtu.be/abc';
+  assert.equal(messageBugReason({ message: { conversation: ordinary } }, ordinary), null);
+});
+
 test('anti-bug flags unusually large stickers, infinite sizes, and malformed contacts', () => {
   assert.match(messageBugReason({ message: { stickerMessage: { mimetype: 'image/webp', fileLength: 9 * 1024 * 1024 } } }), /oversized media|oversized sticker/i);
   assert.match(messageBugReason({ message: { stickerMessage: { mimetype: 'image/webp', fileLength: 'Infinity' } } }), /oversized media|oversized sticker/i);

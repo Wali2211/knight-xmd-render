@@ -109,7 +109,13 @@ async function generateSpeech(input, options = {}) {
   const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) throw new Error('Gemini TTS is not configured. Set GEMINI_API_KEY after rotating the exposed key.');
   const model = String(process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts').trim();
-  const voice = String(process.env.GEMINI_TTS_VOICE || 'Kore').trim();
+  const gender = String(options.gender || '').toLowerCase();
+  const configuredGenderVoice = gender === 'male'
+    ? process.env.GEMINI_TTS_MALE_VOICE || 'Zubenelgenubi'
+    : gender === 'female'
+      ? process.env.GEMINI_TTS_FEMALE_VOICE || 'Aoede'
+      : '';
+  const voice = String(configuredGenderVoice || process.env.GEMINI_TTS_VOICE || 'Kore').trim();
   const timeout = Number.isFinite(options.timeoutMs) ? Math.max(1000, Math.min(options.timeoutMs, 45000)) : 25000;
 
   const { data } = await axios.post('https://generativelanguage.googleapis.com/v1beta/interactions', {

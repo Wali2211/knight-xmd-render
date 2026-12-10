@@ -8,6 +8,8 @@ const speechCalls = [];
 let mockAnswer = 'I understand. How can I help?';
 let mockSpeech = { buffer: Buffer.from('voice-note'), mimetype: 'audio/ogg; codecs=opus', ptt: true };
 let mockSpeechError = null;
+let mockTranscript = 'You dey come later?';
+let mockTranscriptError = null;
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === './ai' && parent?.filename.endsWith('/plugins/auto.js')) {
@@ -22,6 +24,13 @@ Module._load = function (request, parent, isMain) {
       speechCalls.push({ text, options });
       if (mockSpeechError) throw mockSpeechError;
       return mockSpeech;
+    } };
+  }
+  if (request === '../src/audio-transcription' && parent?.filename.endsWith('/plugins/auto.js')) {
+    return { transcribeVoiceNote: async () => {
+      order.push('transcribe');
+      if (mockTranscriptError) throw mockTranscriptError;
+      return mockTranscript;
     } };
   }
   if (request === '@whiskeysockets/baileys' && parent?.filename.endsWith('/plugins/auto.js')) {
@@ -135,6 +144,44 @@ test('typing is sent before AI generation and cleared after the reply is sent', 
   context.sock.sendMessage = async (...args) => { order.push('send'); context.sent.push(args); };
   assert.equal(await autoCommands.handleAIReply(context.sock, context.m, context.ctx), true);
   assert.deepEqual(order, ['presence:composing', 'ai', 'send', 'presence:paused']);
+});
+
+test('voice notes are transcribed after composing starts and transcript becomes AI context', async () => {
+  const context = baseContext({ body: '', type: 'audioMessage' });
+  context.m.message = { audioMessage: { mimetype: 'audio/ogg; codecs=opus' } };
+  context.sock.sendPresenceUpdate = async state => { order.push(`presence:${state}`); };
+  context.sock.sendMessage = async (...args) => { order.push('send'); context.sent.push(args); };
+  assert.equal(await autoCommands.handleAIReply(context.sock, context.m, context.ctx), true);
+  assert.deepEqual(order, ['presence:composing', 'transcribe', 'ai', 'send', 'presence:paused']);
+  assert.match(calls[0].prompt, /Voice note transcript: You dey come later\?/);
+  assert.equal(context.sent.length, 1);
+});
+
+test('voice-note transcription failure still receives a graceful AI response and clears presence', async () => {
+  const context = baseContext({ body: '', type: 'audioMessage' });
+  context.m.message = { audioMessage: { mimetype: 'audio/ogg' } };
+  context.sock.sendPresenceUpdate = async state => { order.push(`presence:${state}`); };
+  context.sock.sendMessage = async (...args) => { order.push('send'); context.sent.push(args); };
+  mockTranscriptError = new Error('transcription unavailable');
+  try {
+    assert.equal(await autoCommands.handleAIReply(context.sock, context.m, context.ctx), true);
+    assert.match(calls[0].prompt, /could not be transcribed/);
+    assert.equal(context.sent.length, 1);
+    assert.deepEqual(order, ['presence:composing', 'transcribe', 'ai', 'send', 'presence:paused']);
+  } finally { mockTranscriptError = null; }
+});
+
+test('male and female autoreply commands enable voice replies and store the selected gender', async () => {
+  for (const [name, gender] of [['maleautoreply', 'male'], ['femaleautoreply', 'female']]) {
+    global.db = { settings: { autoReply: false, autoVoiceReply: false } };
+    const command = autoCommands.find(entry => entry.command.includes(name));
+    const replies = [];
+    await command.run({ args: [], reply: async text => replies.push(text) });
+    assert.equal(global.db.settings.autoReply, true);
+    assert.equal(global.db.settings.autoVoiceReply, true);
+    assert.equal(global.db.settings.autoVoiceGender, gender);
+    assert.match(replies[0], /Nigerian-style English\/Pidgin is best-effort/);
+  }
 });
 
 test('group auto-reply remains silent unless the bot is mentioned or quoted', async () => {
