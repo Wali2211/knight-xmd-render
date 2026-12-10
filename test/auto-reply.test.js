@@ -5,11 +5,14 @@ const Module = require('node:module');
 const calls = [];
 const order = [];
 const speechCalls = [];
+const visualCalls = [];
 let mockAnswer = 'I understand. How can I help?';
 let mockSpeech = { buffer: Buffer.from('voice-note'), mimetype: 'audio/ogg; codecs=opus', ptt: true };
 let mockSpeechError = null;
 let mockTranscript = 'You dey come later?';
 let mockTranscriptError = null;
+let mockVisualDescription = 'A sleepy cat sticker with a small blue heart.';
+let mockVisualError = null;
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === './ai' && parent?.filename.endsWith('/plugins/auto.js')) {
@@ -24,13 +27,21 @@ Module._load = function (request, parent, isMain) {
       speechCalls.push({ text, options });
       if (mockSpeechError) throw mockSpeechError;
       return mockSpeech;
-    } };
+    }, getTtsErrorSummary: error => String(error?.message || 'unknown provider error') };
   }
   if (request === '../src/audio-transcription' && parent?.filename.endsWith('/plugins/auto.js')) {
     return { transcribeVoiceNote: async () => {
       order.push('transcribe');
       if (mockTranscriptError) throw mockTranscriptError;
       return mockTranscript;
+    } };
+  }
+  if (request === '../src/image-understanding' && parent?.filename.endsWith('/plugins/auto.js')) {
+    return { analyzeImageMessage: async (message, options) => {
+      order.push('visual');
+      visualCalls.push({ message, options });
+      if (mockVisualError) throw mockVisualError;
+      return mockVisualDescription;
     } };
   }
   if (request === '@whiskeysockets/baileys' && parent?.filename.endsWith('/plugins/auto.js')) {
@@ -60,6 +71,9 @@ function baseContext(overrides = {}) {
   calls.length = 0;
   order.length = 0;
   speechCalls.length = 0;
+  visualCalls.length = 0;
+  mockVisualError = null;
+  mockVisualDescription = 'A sleepy cat sticker with a small blue heart.';
   return { m, ctx, sent, sock: { sendMessage: async (...args) => sent.push(args) } };
 }
 
@@ -91,11 +105,15 @@ test('AI auto-reply answers direct text in plain conversation style with a bound
 test('owner-enabled voice auto-reply sends one quoted audio note instead of a text message', async () => {
   const context = baseContext();
   global.db.settings.autoVoiceReply = true;
+  global.db.settings.autoVoiceGender = 'male';
   const result = await autoCommands.handleAIReply(context.sock, context.m, context.ctx);
   assert.equal(result, true);
   assert.equal(speechCalls.length, 1);
   assert.equal(speechCalls[0].text, 'I understand. How can I help?');
+  assert.match(calls[0].prompt, /natural Nigerian English or Nigerian Pidgin/i);
   assert.equal(speechCalls[0].options.timeoutMs, 18000);
+  assert.equal(speechCalls[0].options.gender, 'male');
+  assert.equal(speechCalls[0].options.style, 'composed, measured, lightly expressive');
   assert.equal(context.sent.length, 1);
   assert.equal(context.sent[0][1].audio.toString(), 'voice-note');
   assert.equal(context.sent[0][1].ptt, true);
@@ -255,13 +273,34 @@ test('direct-chat AI uses bounded recent conversation context for follow-up mess
   assert.ok(calls[1].prompt.length <= 3500);
 });
 
-test('AI auto-reply can acknowledge supported media without claiming it can view or hear it', async () => {
+test('AI auto-reply analyzes stickers and images and passes bounded visual context to the chat model', async () => {
   const image = baseContext({ body: '', type: 'imageMessage' });
   image.m.message = { imageMessage: { mimetype: 'image/jpeg' } };
   assert.equal(await autoCommands.handleAIReply(image.sock, image.m, image.ctx), true);
-  assert.match(calls[0].prompt, /shared an image without a text caption/i);
-  assert.match(calls[0].prompt, /do not claim to see the image/i);
+  assert.match(calls[0].prompt, /Attached image description: A sleepy cat sticker with a small blue heart/i);
+  assert.equal(visualCalls.length, 1);
+  assert.equal(visualCalls[0].options.maxBytes, 4 * 1024 * 1024);
   assert.equal(image.sent.length, 1);
+
+  const sticker = baseContext({ body: '', type: 'stickerMessage' });
+  sticker.m.message = { stickerMessage: { mimetype: 'image/webp' } };
+  assert.equal(await autoCommands.handleAIReply(sticker.sock, sticker.m, sticker.ctx), true);
+  assert.match(calls[0].prompt, /Attached sticker description:/i);
+  assert.equal(visualCalls.length, 1);
+});
+
+test('view-once images and voice notes are not opened, analyzed, or transcribed by auto-reply', async () => {
+  const image = baseContext({ body: '', type: 'imageMessage' });
+  image.m.message = { viewOnceMessageV2: { message: { imageMessage: { mimetype: 'image/jpeg' } } } };
+  assert.equal(await autoCommands.handleAIReply(image.sock, image.m, image.ctx), true);
+  assert.match(calls[0].prompt, /view-once media\. Respect that choice/i);
+  assert.equal(visualCalls.length, 0);
+
+  const audio = baseContext({ body: '', type: 'audioMessage' });
+  audio.m.message = { viewOnceMessage: { message: { audioMessage: { mimetype: 'audio/ogg' } } } };
+  assert.equal(await autoCommands.handleAIReply(audio.sock, audio.m, audio.ctx), true);
+  assert.match(calls[0].prompt, /view-once audio\. Respect that choice/i);
+  assert.equal(order.includes('transcribe'), false);
 });
 
 test('AI provider failure still produces one short, unbranded conversational fallback', async () => {

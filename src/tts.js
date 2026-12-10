@@ -51,6 +51,18 @@ function isValidWav(wavBuffer) {
   return hasFormat && hasAudio;
 }
 
+function getTtsErrorSummary(error) {
+  const status = Number(error?.response?.status);
+  const code = String(error?.code || '').replace(/[^A-Z0-9_-]/gi, '').slice(0, 32);
+  const providerMessage = String(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\b(?:AIza[0-9A-Za-z_-]{20,}|gsk_[0-9A-Za-z_-]+|sk-or-v1-[0-9A-Za-z_-]+)\b/g, '[redacted credential]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
+  return [status ? `HTTP ${status}` : '', code, providerMessage].filter(Boolean).join(' — ') || 'unknown provider error';
+}
+
 function transcodeToOggOpus(wavBuffer, executable = process.env.FFMPEG_PATH || 'ffmpeg', timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
     if (!isValidWav(wavBuffer)) {
@@ -111,11 +123,16 @@ async function generateSpeech(input, options = {}) {
   const model = String(process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts').trim();
   const gender = String(options.gender || '').toLowerCase();
   const configuredGenderVoice = gender === 'male'
-    ? process.env.GEMINI_TTS_MALE_VOICE || 'Zubenelgenubi'
+    ? process.env.GEMINI_TTS_MALE_VOICE || 'Alnilam'
     : gender === 'female'
       ? process.env.GEMINI_TTS_FEMALE_VOICE || 'Aoede'
       : '';
   const voice = String(configuredGenderVoice || process.env.GEMINI_TTS_VOICE || 'Kore').trim();
+  const style = String(options.style || 'natural, conversational, lightly expressive')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
   const timeout = Number.isFinite(options.timeoutMs) ? Math.max(1000, Math.min(options.timeoutMs, 45000)) : 25000;
 
   const { data } = await axios.post('https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -125,7 +142,7 @@ async function generateSpeech(input, options = {}) {
       content: [{
         type: 'text',
         text,
-        annotations: [{ type: 'speech_metadata', style: 'warm, relaxed, conversational, natural, and friendly' }]
+        annotations: [{ type: 'speech_metadata', style }]
       }]
     }],
     response_format: { type: 'audio', mime_type: 'audio/wav' },
@@ -150,4 +167,4 @@ async function generateSpeech(input, options = {}) {
   }
 }
 
-module.exports = { generateSpeech, findAudioBase64, isValidWav, transcodeToOggOpus, MAX_TTS_CHARS };
+module.exports = { generateSpeech, findAudioBase64, isValidWav, transcodeToOggOpus, getTtsErrorSummary, MAX_TTS_CHARS };

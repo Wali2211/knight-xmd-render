@@ -3,11 +3,12 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 
 let apiResponse = {};
+let apiFailure = null;
 const apiRequests = [];
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === 'axios' && parent?.filename.endsWith('/src/tts.js')) {
-    return { post: async (...args) => { apiRequests.push(args); return { data: apiResponse }; } };
+    return { post: async (...args) => { apiRequests.push(args); if (apiFailure) throw apiFailure; return { data: apiResponse }; } };
   }
   return originalLoad.call(this, request, parent, isMain);
 };
@@ -75,11 +76,40 @@ test('male and female autoreply modes request distinct supported studio voices',
     await tts.generateSpeech('All good, how you dey?', { gender: 'male' });
     await tts.generateSpeech('All good, how you dey?', { gender: 'female' });
     assert.equal(apiRequests.length, 2);
-    assert.equal(apiRequests[0][1].generation_config.speech_config[0].voice, 'Zubenelgenubi');
+    assert.equal(apiRequests[0][1].generation_config.speech_config[0].voice, 'Alnilam');
     assert.equal(apiRequests[1][1].generation_config.speech_config[0].voice, 'Aoede');
   } finally {
     if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = previousKey;
     apiResponse = {};
   }
+});
+
+test('TTS preserves Nigerian Pidgin wording and uses concise conversational delivery cues', async () => {
+  const previousKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'test-placeholder';
+  apiResponse = { output_audio: { data: makeWav().toString('base64') } };
+  apiRequests.length = 0;
+  try {
+    await tts.generateSpeech('Wetin dey happen? You go fit help me?', { gender: 'male' });
+    const request = apiRequests[0][1];
+    assert.equal(request.input[0].content[0].text, 'Wetin dey happen? You go fit help me?');
+    assert.equal(request.input[0].content[0].annotations[0].style, 'natural, conversational, lightly expressive');
+    assert.equal(request.input[0].content[0].text, 'Wetin dey happen? You go fit help me?');
+  } finally {
+    if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previousKey;
+    apiResponse = {};
+  }
+});
+
+test('TTS provider diagnostics include status while redacting API credentials', () => {
+  const summary = tts.getTtsErrorSummary({
+    code: 'ERR_BAD_REQUEST',
+    response: { status: 401, data: { error: { message: 'Invalid key AIzaSyA123456789012345678901234567890' } } }
+  });
+  assert.match(summary, /HTTP 401/);
+  assert.match(summary, /ERR_BAD_REQUEST/);
+  assert.doesNotMatch(summary, /AIzaSyA123456789012345678901234567890/);
+  assert.match(summary, /redacted credential/);
 });
