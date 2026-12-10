@@ -92,25 +92,36 @@ async function sendMenu(sock, from, m, text, caption = '⚔️ KNIGHT XMD • CO
   try {
     const avatar = await getBotAvatar(sock);
     if (avatar) {
-      const thumbnail = await sharp(avatar)
-        .resize(256, 256, { fit: 'cover' })
-        .jpeg({ quality: 72, mozjpeg: true })
-        .toBuffer();
-      message.contextInfo = {
-        externalAdReply: {
-          title: 'KNIGHT XMD',
-          body: caption.replace(/KNIGHT XMD\s*[•|·-]?\s*/i, '').trim() || 'COMMAND MENU',
-          mediaType: 1,
-          thumbnail,
-          renderLargerThumbnail: false,
-          sourceUrl: 'https://knight-xmd-jln5.onrender.com/'
-        }
-      };
+      if (text.length <= 1024) {
+        message.image = avatar;
+        message.caption = text;
+        delete message.text;
+      } else {
+        const thumbnail = await sharp(avatar)
+          .resize(256, 256, { fit: 'cover' })
+          .jpeg({ quality: 72, mozjpeg: true })
+          .toBuffer();
+        message.contextInfo = {
+          externalAdReply: {
+            title: 'KNIGHT XMD',
+            body: caption.replace(/KNIGHT XMD\s*[•|·-]?\s*/i, '').trim() || 'COMMAND MENU',
+            mediaType: 1,
+            thumbnail,
+            renderLargerThumbnail: true,
+            sourceUrl: 'https://knight-xmd-jln5.onrender.com/'
+          }
+        };
+      }
     }
   } catch {
     // Text listing remains available if avatar retrieval or conversion fails.
   }
-  await sock.sendMessage(from, message, { quoted: m });
+  try {
+    await sock.sendMessage(from, message, { quoted: m });
+  } catch (error) {
+    if (!message.image) throw error;
+    await sock.sendMessage(from, { text }, { quoted: m });
+  }
 }
 
 module.exports = [

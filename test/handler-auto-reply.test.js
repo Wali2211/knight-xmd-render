@@ -45,3 +45,25 @@ test('message handler routes an eligible direct message to the auto-reply engine
     fs.rmSync(sessionDir, { recursive: true, force: true });
   }
 });
+
+test('private-mode message handling still dispatches an enabled auto-reply for a non-owner', async () => {
+  fs.mkdirSync(sessionDir, { recursive: true });
+  fs.writeFileSync(sessionDbPath, JSON.stringify({ settings: { autoReply: true }, banned: [], warnings: {}, anti: {} }));
+  calls.length = 0;
+  const sock = { user: { id: `${botNumber}@s.whatsapp.net` }, sendMessage: async () => {} };
+  const message = {
+    key: { remoteJid: '2341111111111@s.whatsapp.net', id: `private-auto-test-${process.pid}`, fromMe: false },
+    message: { conversation: 'Hello from private mode' }
+  };
+  try {
+    await handler.handleMessage(sock, { type: 'notify', messages: [message] }, botNumber, {
+      prefix: '.', mode: 'private', owner: botNumber
+    });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].context.sessionMode, 'private');
+    assert.equal(calls[0].context.isOwner, false);
+    assert.equal(calls[0].setting, true);
+  } finally {
+    fs.rmSync(sessionDir, { recursive: true, force: true });
+  }
+});

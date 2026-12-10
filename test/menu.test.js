@@ -70,7 +70,7 @@ test('each menu sends one text message containing the complete command listing',
   }
 });
 
-test('the bot avatar is attached as a thumbnail to the same text menu message', async () => {
+test('the main menu shows the bot avatar above the readable command caption in one message', async () => {
   const oldGet = axios.get;
   const avatar = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#334455' } }).jpeg().toBuffer();
   axios.get = async () => ({ data: avatar });
@@ -84,12 +84,33 @@ test('the bot avatar is attached as a thumbnail to the same text menu message', 
     };
     await mainMenu.sendMenu(sock, 'chat', quoted, mainText, '⚔️ KNIGHT XMD • COMMAND MENU');
     assert.equal(messages.length, 1);
-    assert.equal(messages[0][1].text, mainText);
-    assert.equal(messages[0][1].image, undefined);
+    assert.equal(messages[0][1].caption, mainText);
+    assert.equal(messages[0][1].text, undefined);
+    assert.ok(Buffer.isBuffer(messages[0][1].image));
+    assert.deepEqual(messages[0][2].quoted, quoted);
+  } finally {
+    axios.get = oldGet;
+  }
+});
+
+test('the long menu2 guide remains complete text with a larger bot-avatar preview in one message', async () => {
+  const oldGet = axios.get;
+  const avatar = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#334455' } }).jpeg().toBuffer();
+  axios.get = async () => ({ data: avatar });
+  try {
+    const messages = [];
+    const sock = {
+      user: { id: '12345@s.whatsapp.net' },
+      profilePictureUrl: async () => 'https://pps.whatsapp.net/avatar.jpg',
+      sendMessage: async (...args) => messages.push(args)
+    };
+    await mainMenu.sendMenu(sock, 'chat', { key: { id: 'guide' } }, fullText, '⚔️ KNIGHT XMD • FULL COMMAND GUIDE');
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0][1].text, fullText);
     const preview = messages[0][1].contextInfo.externalAdReply;
     assert.equal(preview.title, 'KNIGHT XMD');
+    assert.equal(preview.renderLargerThumbnail, true);
     assert.ok(Buffer.isBuffer(preview.thumbnail));
-    assert.deepEqual(messages[0][2].quoted, quoted);
   } finally {
     axios.get = oldGet;
   }

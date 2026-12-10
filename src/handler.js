@@ -379,6 +379,7 @@ async function handleMessage(sock, update, botNumber, sessionSettings) {
         await autoPlugin.handleAIReply(sock, message, {
           from, sender, senderNum, botNumber: botNum, botJid, botLid: sock.user?.lid,
           body, type: messageType, msg: message.message, isGroup, prefix: sessionPrefix, sessionMode, isOwner,
+          isAdmin, groupOpen: isGroup && groupMeta?.announce === false,
           ...extractMessageContext(message)
         });
       } catch (error) {

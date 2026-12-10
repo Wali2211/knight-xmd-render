@@ -22,13 +22,10 @@ async function searchItunesTracks(query) {
       headers: { 'User-Agent': 'Knight-XMD' }
     });
     return (Array.isArray(data?.results) ? data.results : []).map(track => {
-      let link;
-      try { link = new URL(track.trackViewUrl); } catch { return null; }
-      if (link.protocol !== 'https:' || !(link.hostname === 'apple.com' || link.hostname.endsWith('.apple.com'))) return null;
       const trackName = String(track.trackName || '').replace(/[\u0000-\u001F]/g, '').trim().slice(0, 100);
       const artistName = String(track.artistName || '').replace(/[\u0000-\u001F]/g, '').trim().slice(0, 100);
       if (!trackName || !artistName) return null;
-      return { trackName, artistName, trackViewUrl: link.toString() };
+      return { trackName, artistName };
     }).filter(Boolean).slice(0, 3);
   } catch (error) {
     console.log('[PLAY] iTunes search failed:', error?.response?.status || error?.code || 'provider/network error');
@@ -133,11 +130,21 @@ module.exports = [
         } catch (archiveError) {
           const storeMatches = await searchItunesTracks(text);
           if (storeMatches.length) {
-            const listings = storeMatches.map((track, index) => `${index + 1}. ${track.trackName} — ${track.artistName}\n${track.trackViewUrl}`).join('\n\n');
-            return reply(`⚠️ 306 Error — no playable audio was available. These official Apple Store listings may help:\n\n${listings}\n\nApple preview audio is not redistributed by this bot.`);
+            const match = storeMatches[0];
+            try {
+              // iTunes metadata narrows discovery; Apple preview files are not
+              // fetched or sent because Apple permits them for streaming-only promotion.
+              result = await searchInternetArchiveAudio(match.trackName);
+              if (!result?.buffer?.length) throw new Error('No license-eligible audio match');
+              usedArchive = true;
+            } catch (itunesArchiveError) {
+              console.log('[PLAY] iTunes match had no licensed audio fallback:', itunesArchiveError?.code || 'no eligible audio');
+              return reply(`⚠️ 306 Error — no playable audio was available for ${match.trackName} — ${match.artistName}. No openly licensed audio match was found.`);
+            }
+          } else {
+            console.log('[PLAY] Audio sources unavailable:', archiveError?.code || archiveError?.response?.status || 'provider/network error');
+            return reply('⚠️ 306 Error — no playable audio was found from the primary or backup source. Try another title or try again later.');
           }
-          console.log('[PLAY] Audio sources unavailable:', archiveError?.code || archiveError?.response?.status || 'provider/network error');
-          return reply('⚠️ 306 Error — no playable audio was found from the primary or backup source. Try another title or try again later.');
         }
       }
 

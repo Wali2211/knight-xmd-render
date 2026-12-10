@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 
-const state = { calls: [], archiveCalls: [], itunesCalls: [], itunesResults: [], failure: null, result: null, archiveResult: null, archiveFailure: null };
+const state = { calls: [], archiveCalls: [], itunesCalls: [], itunesResults: [], archiveSequence: [], failure: null, result: null, archiveResult: null, archiveFailure: null };
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === 'axios' && parent?.filename.endsWith('/plugins/downloader.js')) {
@@ -34,6 +34,11 @@ Module._load = function (request, parent, isMain) {
     return {
       searchInternetArchiveAudio: async (...args) => {
         state.archiveCalls.push(args);
+        if (state.archiveSequence.length) {
+          const next = state.archiveSequence.shift();
+          if (next instanceof Error) throw next;
+          return next;
+        }
         if (state.archiveFailure) throw state.archiveFailure;
         if (state.archiveResult) return state.archiveResult;
         throw new Error('No suitable Internet Archive audio with an allowed, item-level declared license was found.');
@@ -71,6 +76,7 @@ test.beforeEach(() => {
   state.archiveCalls = [];
   state.itunesCalls = [];
   state.itunesResults = [];
+  state.archiveSequence = [];
   state.failure = null;
   state.result = null;
   state.archiveResult = null;
@@ -133,25 +139,48 @@ test('.play returns a stable 306 error without exposing source errors when both 
   assert.equal(state.itunesCalls.length, 1);
 });
 
-test('.play offers official iTunes listings but never sends promotional preview audio', async () => {
+test('.play uses iTunes metadata to refine one rights-filtered audio fallback, never forwarding its preview', async () => {
   state.failure = new Error('YouTube unavailable');
-  state.archiveFailure = new Error('Internet Archive unavailable');
-  state.itunesResults = [{
-    trackName: 'Example Song', artistName: 'Example Artist',
-    trackViewUrl: 'https://music.apple.com/ng/song/example-song/123',
-    previewUrl: 'https://audio.example.invalid/promo-preview.m4a'
+  state.archiveSequence = [new Error('No first Archive match'), {
+    buffer: Buffer.from('licensed-audio'), title: 'Known Song', creator: 'Example Artist',
+    license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    sourceUrl: 'https://archive.org/details/known-song', ext: 'mp3', mimetype: 'audio/mpeg'
   }];
-  const { ctx, sent, replies } = makeContext('Example Song');
+  state.itunesResults = [{
+    trackName: 'Known Song', artistName: 'Example Artist',
+    trackViewUrl: 'https://music.apple.com/ng/song/example-song/123',
+    previewUrl: 'https://audio-ssl.itunes.apple.com/promo-preview.m4a'
+  }];
+  const { ctx, sent, replies } = makeContext('a song I cannot find');
+  await command('play').run(ctx);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][1].audio.toString(), 'licensed-audio');
+  assert.equal(sent[0][1].mimetype, 'audio/mpeg');
+  assert.equal(replies.length, 2);
+  assert.match(replies[1], /Uploader-declared license: CC BY 4\.0/);
+  assert.match(replies[1], /https:\/\/archive\.org\/details\/known-song/);
+  assert.deepEqual(state.archiveCalls, [['a song I cannot find'], ['Known Song']]);
+  assert.doesNotMatch(JSON.stringify({ sent, replies }), /itunes\.apple\.com|music\.apple\.com|previewUrl/i);
+  assert.deepEqual(state.itunesCalls[0].options.params, {
+    term: 'a song I cannot find', country: 'NG', media: 'music', entity: 'song', limit: 3
+  });
+});
+
+test('.play returns no Apple links or preview attachment if no licensed audio exists', async () => {
+  state.failure = new Error('YouTube unavailable');
+  state.archiveFailure = new Error('No licensed audio');
+  state.itunesResults = [{
+    trackName: 'Known Song', artistName: 'Example Artist',
+    trackViewUrl: 'https://music.apple.com/ng/song/example-song/123',
+    previewUrl: 'https://audio-ssl.itunes.apple.com/promo-preview.m4a'
+  }];
+  const { ctx, sent, replies } = makeContext('Known Song');
   await command('play').run(ctx);
   assert.equal(sent.length, 0);
   assert.equal(replies.length, 2);
   assert.match(replies[1], /306 Error/);
-  assert.match(replies[1], /Example Song — Example Artist/);
-  assert.match(replies[1], /https:\/\/music\.apple\.com\/ng\/song\/example-song\/123/);
-  assert.doesNotMatch(replies[1], /audio\.example\.invalid|previewUrl/i);
-  assert.deepEqual(state.itunesCalls[0].options.params, {
-    term: 'Example Song', country: 'NG', media: 'music', entity: 'song', limit: 3
-  });
+  assert.doesNotMatch(replies[1], /music\.apple\.com|itunes\.apple\.com|previewUrl/i);
+  assert.equal(state.archiveCalls.length, 2);
 });
 
 test('.play sends separately sourced Internet Archive audio with declared-license attribution when YouTube fails', async () => {

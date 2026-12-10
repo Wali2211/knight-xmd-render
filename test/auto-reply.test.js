@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 
 const calls = [];
+const order = [];
 const speechCalls = [];
 let mockAnswer = 'I understand. How can I help?';
 let mockSpeech = { buffer: Buffer.from('voice-note'), mimetype: 'audio/ogg; codecs=opus', ptt: true };
@@ -11,6 +12,7 @@ const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === './ai' && parent?.filename.endsWith('/plugins/auto.js')) {
     return { askAI: async (prompt, options) => {
+      order.push('ai');
       calls.push({ prompt, options });
       return mockAnswer;
     } };
@@ -37,6 +39,7 @@ function baseContext(overrides = {}) {
   global.autoAIReplyMap = new Map();
   global.autoAIReplyInFlight = new Set();
   global.autoAIConversationMap = new Map();
+  global.autoAIBroadcastMap = new Map();
   const sent = [];
   const m = { key: { remoteJid: '2341111111111@s.whatsapp.net', id: 'message-1' }, message: { conversation: 'Hello there' } };
   const ctx = {
@@ -46,6 +49,7 @@ function baseContext(overrides = {}) {
     ...overrides
   };
   calls.length = 0;
+  order.length = 0;
   speechCalls.length = 0;
   return { m, ctx, sent, sock: { sendMessage: async (...args) => sent.push(args) } };
 }
@@ -103,13 +107,12 @@ test('voice synthesis failure safely falls back to the same plain conversational
   } finally { mockSpeechError = previousError; }
 });
 
-test('AI auto-reply skips commands, empty text, button clicks, and private-mode non-owners', async () => {
+test('AI auto-reply skips commands, empty text, and button clicks', async () => {
   const cases = [
     { body: '.menu' },
     { body: '   ' },
     { body: 'x'.repeat(12001) },
-    { body: 'hello', isButtonClick: true },
-    { body: 'hello', sessionMode: 'private', isOwner: false }
+    { body: 'hello', isButtonClick: true }
   ];
   for (const overrides of cases) {
     const { m, ctx, sent, sock } = baseContext(overrides);
@@ -117,6 +120,21 @@ test('AI auto-reply skips commands, empty text, button clicks, and private-mode 
     assert.equal(sent.length, 0);
     assert.equal(calls.length, 0);
   }
+});
+
+test('AI auto-reply still answers non-owner direct messages in private mode when enabled', async () => {
+  const context = baseContext({ body: 'Can you help me?', sessionMode: 'private', isOwner: false });
+  assert.equal(await autoCommands.handleAIReply(context.sock, context.m, context.ctx), true);
+  assert.equal(context.sent.length, 1);
+  assert.equal(context.sent[0][1].text, 'I understand. How can I help?');
+});
+
+test('typing is sent before AI generation and cleared after the reply is sent', async () => {
+  const context = baseContext();
+  context.sock.sendPresenceUpdate = async state => { order.push(`presence:${state}`); };
+  context.sock.sendMessage = async (...args) => { order.push('send'); context.sent.push(args); };
+  assert.equal(await autoCommands.handleAIReply(context.sock, context.m, context.ctx), true);
+  assert.deepEqual(order, ['presence:composing', 'ai', 'send', 'presence:paused']);
 });
 
 test('group auto-reply remains silent unless the bot is mentioned or quoted', async () => {
@@ -132,6 +150,29 @@ test('group auto-reply remains silent unless the bot is mentioned or quoted', as
   assert.equal(await autoCommands.handleAIReply(mention.sock, mention.m, mention.ctx), true);
   assert.equal(mention.sent.length, 1);
   assert.deepEqual(mention.sent[0][1].mentions, ['2341111111111@s.whatsapp.net']);
+});
+
+test('admin @all triggers a reply in an open group, but not for non-admins or closed groups', async () => {
+  const admin = baseContext({
+    body: '@all Can everyone share an update?',
+    from: '120363000000000000@g.us', sender: '2341111111111@s.whatsapp.net',
+    isGroup: true, isAdmin: true, groupOpen: true
+  });
+  assert.equal(await autoCommands.handleAIReply(admin.sock, admin.m, admin.ctx), true);
+  assert.equal(admin.sent.length, 1);
+
+  for (const overrides of [
+    { isAdmin: false, groupOpen: true },
+    { isAdmin: true, groupOpen: false }
+  ]) {
+    const blocked = baseContext({
+      body: '@all Can everyone share an update?',
+      from: '120363000000000000@g.us', sender: '2341111111111@s.whatsapp.net',
+      isGroup: true, ...overrides
+    });
+    assert.equal(await autoCommands.handleAIReply(blocked.sock, blocked.m, blocked.ctx), false);
+    assert.equal(blocked.sent.length, 0);
+  }
 });
 
 test('group reply to the bot includes the quoted message as AI context', async () => {
